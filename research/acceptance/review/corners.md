@@ -13,7 +13,7 @@ Design: `research/acceptance/design.md` (revisions 2 and 3); script: `research/a
 | 4 | GW240920_124024 | 542 | 521 | 81 | 0.156 | 1x NVIDIA L40S + 8 CPU cores, lgn20 (AMD_EPYC) |
 | 5 | GW241011_233834 | 3331 | 1329 | 423 | 0.318 | 1x NVIDIA L40S + 8 CPU cores, lgn20 (AMD_EPYC) |
 | 6 | GW240916_184352 | 10583 | 11422 | 763 | 0.072 | 1x NVIDIA L40S + 8 CPU cores, lgn24 (AMD_EPYC) |
-| 7 | GW231002_143916 | 21545 | 26598 | — | — | — |
+| 7 | GW231002_143916 | 21545 | 26598 | 2915 | 0.135 | 1x NVIDIA L40S + 8 CPU cores, lgn20 (AMD_EPYC) |
 | R | GW240525_201644 | 23587 | 21022 | 511 | 0.024 | 1x NVIDIA L40S + 8 CPU cores, lgn27 (AMD_EPYC) |
 
 ## 1. GW240515_005301

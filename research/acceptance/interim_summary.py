@@ -129,8 +129,11 @@ def main():
          "floor (2 × floor = 0.30 bits on chieff). The corner plot is the better judge.",
          "3. Fresh runs draw their own intrinsic selection and extrinsic samples. Against the reference, "
          "|Δ ln Z| reaches 0.61 (event 6) and n_eff_e ratios range from 0.70 to 1.35. There is no CPU "
-         "repeat-run scatter in this table to set them against.",
-         "4. Section 4 fails on 4 of 7 events, and its Δ ln Z equals the recycled Δ ln Z of section 2 "
+         "repeat-run scatter in this table to set them against. Event 7 against production: Δ ln Z 1.71; "
+         "the reference itself differs from production by 1.90 (ln Z 12.04 against 10.14), so this is the "
+         "priority-sampling against bestfit difference, not a GPU one.",
+         "4. Section 4 fails on 4 of 8 events (all at Δ ln Z ≤ 0.081, against the user's tolerance of "
+         "order 1), and its Δ ln Z equals the recycled Δ ln Z of section 2 "
          "(event 3: 0.081 in both). Production and the reference agree with each other; the GPU differs "
          "from both by the same amount. On identical inputs the largest marginalized ln L differs by up to "
          "0.070 (event 2) and the largest best-fit ln L by up to 1.08 (event R, whose ln Z nevertheless "
