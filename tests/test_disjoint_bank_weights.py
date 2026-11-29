@@ -400,20 +400,12 @@ def test_multi_bank_inference_3_banks(tmp_path):
     with open(plots_dir / "multi_bank_summary.txt", "w") as f:
         f.write(summary_txt)
 
-    # Check evidence aggregation formula
-    # lnZ_total = logsumexp(lnZ_k + log(N_k)) - log(N_total)
-    # Use only banks that actually have results
-    bank_results = [
-        {
-            "lnZ_k": per_bank[bank_id]["ln_evidence"],
-            "N_k": per_bank[bank_id]["N_k"],
-        }
-        for bank_id in sorted(per_bank.keys())
-    ]
-
-    lnZ_values = [r["lnZ_k"] + np.log(r["N_k"]) for r in bank_results]
-    N_total = sum(r["N_k"] for r in bank_results)
-    lnZ_total_expected = safe_logsumexp(lnZ_values) - np.log(N_total)
+    # Check evidence aggregation formula: the bank priors are disjoint and
+    # normalized by their bank weights, so the total evidence is the sum of
+    # the bank evidences, lnZ_total = logsumexp(lnZ_k)
+    # (inference.aggregate_and_save_results).
+    lnZ_values = [per_bank[bank_id]["ln_evidence"] for bank_id in sorted(per_bank.keys())]
+    lnZ_total_expected = safe_logsumexp(lnZ_values)
 
     assert np.isclose(
         summary["ln_evidence"],
