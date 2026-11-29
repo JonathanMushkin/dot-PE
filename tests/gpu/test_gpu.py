@@ -148,6 +148,30 @@ def test_fresh_selection_matches_cpu(tiny, fresh):
     assert max(abs(la[i] - lb[i]) for i in common) <= 1e-4
 
 
+def test_memory_monitor_device_peak():
+    """The device peak of a stage counts an array allocated and freed inside it."""
+    import cupy as cp
+    from dot_pe_gpu.memory import MemoryMonitor
+    mon = MemoryMonitor(interval=0.05).start()
+    mon.begin("alloc")
+    x = cp.ones(int(0.5e9 / 8))
+    del x
+    mon.end("alloc")
+    mon.stop()
+    s = mon.summary()["stages"]["alloc"]
+    assert 0.5 <= s["device_used_peak_gb"] <= 0.6
+    assert s["device_total_peak_gb"] >= s["device_used_peak_gb"]
+
+
+def test_gpu_timing_has_memory(fresh):
+    t = json.load(open(fresh["gpu_fresh"] / "gpu_timing.json"))
+    stages = t["memory"]["stages"]
+    assert set(stages) == set(t["stages_seconds"]) | {"run"}
+    assert stages["2_incoherent"]["device_used_peak_gb"] > 0
+    assert stages["run"]["device_used_peak_gb"] >= max(s["device_used_peak_gb"] for s in stages.values())
+    assert stages["run"]["host_peak_gb"] > 0
+
+
 def test_streaming_equals_resident(fresh):
     a, b = _summary(fresh["gpu_fresh"]), _summary(fresh["gpu_fresh_stream"])
     for k in ("ln_evidence", "n_effective_i", "n_effective_e"):

@@ -4,7 +4,8 @@ Stages 1 (setup), 3 (cross-bank threshold), 4 (extrinsic proposal) and 6 (postpr
 same CPU functions as ``mp_inference.run``. Stage 2 (incoherent selection) and stage 5 (coherent
 stage) run on the GPU (``stages.incoherent_bank_gpu``, ``coherent_stage.coherent_bank_gpu``); the
 waveforms read in stage 2 stay on the device for stage 5 (``stages.Residency``). The rundir gets
-the same files as a CPU run except ``mp_coherent_setup_<bank>/``, plus ``gpu_timing.json``.
+the same files as a CPU run except ``mp_coherent_setup_<bank>/``, plus ``gpu_timing.json``
+(stage times, and peak and mean memory per stage: see ``dot_pe_gpu.memory``).
 
 Command line: ``python -m dot_pe_gpu.run --event ... --bank-folder ... --n-ext ... --n-phi ...
 --n-t ... [--row-selection ...] [--rundir ...]`` (see ``--help``).
@@ -48,6 +49,7 @@ def run(event, bank_folder, n_ext, n_phi, n_t, n_int=None, blocksize=512, single
     from dot_pe.mp_inference import draw_extrinsic_samples_parallel, explicit_seed_pool, restrict_seed_pool
     from .coherent_stage import coherent_bank_gpu
     from .lookup_table import GPULookupTable
+    from .memory import MemoryMonitor
     from .stages import H_SCALE, Residency, incoherent_bank_gpu
 
     if seed_pool_inds is not None and seed_pool_lnlike_drop is not None:
@@ -56,8 +58,10 @@ def run(event, bank_folder, n_ext, n_phi, n_t, n_int=None, blocksize=512, single
         raise NotImplementedError("bank_logw_override is not supported on the GPU path yet")
     t0 = time.time()
     t_stages, detail = {}, {}
+    mon = MemoryMonitor().start()
 
     # ── Stage 1: setup (CPU) ────────────────────────────────────────────
+    mon.begin("1_setup")
     _t = time.perf_counter()
     ctx = inference.prepare_run_objects(
         event=event, bank_folder=bank_folder, n_int=n_int, n_ext=n_ext, n_phi=n_phi, n_t=n_t,
@@ -79,12 +83,15 @@ def run(event, bank_folder, n_ext, n_phi, n_t, n_int=None, blocksize=512, single
     del ctx["coherent_posterior"]
     gc.collect()
     t_stages["1_setup"] = time.perf_counter() - _t
+    mon.end("1_setup")
     if stop_after_setup:
+        mon.stop()
         print(f"Stage 1 done in {t_stages['1_setup']:.1f} s; stopping (stop_after_setup).")
         return ctx["rundir"]
     print("GPU:", cp.cuda.runtime.getDeviceProperties(cp.cuda.Device().id)["name"].decode())
 
     # ── Stage 2: incoherent selection (GPU) ─────────────────────────────
+    mon.begin("2_incoherent")
     _t = time.perf_counter()
     cand, lnl_by_bank, lnl_di_by_bank = {}, {}, {}
     resid = None
@@ -123,8 +130,10 @@ def run(event, bank_folder, n_ext, n_phi, n_t, n_int=None, blocksize=512, single
                   + ("off" if resid is None else "over its cap" if resid.overflowed
                      else f"{resid.nbytes() / 1e9:.2f} GB") + ").")
     t_stages["2_incoherent"] = time.perf_counter() - _t
+    mon.end("2_incoherent")
 
     # ── Stage 3: cross-bank threshold (CPU) ─────────────────────────────
+    mon.begin("3_crossbank")
     _t = time.perf_counter()
     sel_inds, sel_lnl, _ = inference.select_intrinsic_samples_across_banks_by_incoherent_likelihood(
         banks=ctx["banks"], candidate_inds_by_bank=cand, incoherent_lnlikes_by_bank=lnl_by_bank,
@@ -132,6 +141,7 @@ def run(event, bank_folder, n_ext, n_phi, n_t, n_int=None, blocksize=512, single
         banks_dir=ctx["banks_dir"], event_data=ctx["event_data"],
         min_incoherent_survivors=min_incoherent_survivors)
     t_stages["3_crossbank"] = time.perf_counter() - _t
+    mon.end("3_crossbank")
     seed_inds = sel_inds
     if seed_pool_lnlike_drop is not None:
         seed_inds = restrict_seed_pool(sel_inds, sel_lnl, seed_pool_lnlike_drop)
@@ -139,6 +149,7 @@ def run(event, bank_folder, n_ext, n_phi, n_t, n_int=None, blocksize=512, single
         seed_inds = explicit_seed_pool(sel_inds, seed_pool_inds)
 
     # ── Stage 4: extrinsic proposal (CPU) ───────────────────────────────
+    mon.begin("4_extrinsic")
     _t = time.perf_counter()
     common = dict(banks=ctx["banks"], event_data=ctx["event_data"], par_dic_0=ctx["par_dic_0"],
                   fbin=ctx["fbin"], approximant=ctx["approximant"], selected_inds_by_bank=seed_inds,
@@ -150,8 +161,10 @@ def run(event, bank_folder, n_ext, n_phi, n_t, n_int=None, blocksize=512, single
         inference.draw_extrinsic_samples(**common, extrinsic_samples=extrinsic_samples)
     gc.collect()
     t_stages["4_extrinsic"] = time.perf_counter() - _t
+    mon.end("4_extrinsic")
 
     # ── Stage 5: coherent stage (GPU) ───────────────────────────────────
+    mon.begin("5_coherent")
     _t = time.perf_counter()
     print("\n=== Coherent inference per bank (GPU) ===")
     lookup = GPULookupTable()
@@ -177,19 +190,25 @@ def run(event, bank_folder, n_ext, n_phi, n_t, n_int=None, blocksize=512, single
         del h
         cp.get_default_memory_pool().free_all_blocks()
     t_stages["5_coherent"] = time.perf_counter() - _t
+    mon.end("5_coherent")
 
     # ── Stage 6: postprocess (CPU) ──────────────────────────────────────
+    mon.begin("6_postprocess")
     _t = time.perf_counter()
     result = inference.aggregate_and_save_results(
         per_bank_results=per_bank, banks=ctx["banks"], event_data=ctx["event_data"], rundir=ctx["rundir"],
         banks_dir=ctx["banks_dir"], n_phi=n_phi, pr=ctx["pr"], n_draws=n_draws, draw_subset=draw_subset,
         size_limit=size_limit, row_selection=row_selection)
     t_stages["6_postprocess"] = time.perf_counter() - _t
+    mon.end("6_postprocess")
 
+    mon.stop()
     json.dump({"stages_seconds": t_stages, "detail": detail, "wall_seconds": time.time() - t0,
-               "gpu": cp.cuda.runtime.getDeviceProperties(cp.cuda.Device().id)["name"].decode()},
+               "gpu": cp.cuda.runtime.getDeviceProperties(cp.cuda.Device().id)["name"].decode(),
+               "memory": mon.summary()},
               open(Path(ctx["rundir"]) / "gpu_timing.json", "w"), indent=1, default=float)
     _stage_print(t_stages, t0)
+    mon.print_summary()
     return result
 
 

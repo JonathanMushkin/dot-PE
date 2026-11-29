@@ -187,3 +187,26 @@ def test_iter_selected_chunks(tmp_path):
     assert [s for s, _ in got] == list(range(0, 37, 8))
     h = np.concatenate([c for _, c in got]).astype(np.complex128) / 2.0 ** 64
     np.testing.assert_allclose(h, amp[inds] * np.exp(1j * phase[inds]), rtol=1e-6)
+
+
+def test_memory_monitor_host_peaks_per_stage():
+    """The host peak of a stage sees an allocation made and freed inside it, and a later stage
+    with a small allocation reports a lower peak (VmHWM is reset at each stage start)."""
+    from dot_pe_gpu.memory import MemoryMonitor
+    mon = MemoryMonitor(interval=0.05).start()
+    mon.begin("big")
+    a = np.ones(int(0.6e9 / 8))  # 0.6 GB, touched
+    del a
+    mon.end("big")
+    mon.begin("small")
+    b = np.ones(int(0.01e9 / 8))
+    del b
+    mon.end("small")
+    mon.stop()
+    s = mon.summary()["stages"]
+    assert set(s) == {"big", "small", "run"}
+    if s["big"]["host_peak_gb"] is None:
+        pytest.skip("/proc/self/clear_refs not writable")
+    assert s["big"]["host_peak_gb"] >= s["small"]["host_peak_gb"] + 0.5
+    assert s["run"]["host_peak_gb"] >= s["big"]["host_peak_gb"]
+    assert s["big"]["host_tree_peak_gb"] is not None
