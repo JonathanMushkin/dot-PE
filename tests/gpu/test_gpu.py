@@ -1,0 +1,186 @@
+"""GPU tests of dot_pe_gpu against the CPU code (need CuPy, a CUDA device and lalsimulation).
+
+One tiny problem is built once per module: a 512-template bank around a signal injected into
+Gaussian noise (H, L, V), and a CPU run of ``dot_pe.mp_inference.run`` on it (bestfit). The GPU
+runs are compared with it:
+1. the lookup table against cogwheel's;
+2. a GPU run on the CPU run's intrinsic selection and extrinsic samples (bestfit): same reference
+   waveform, ln Z and effective sample sizes, and the same kept rows;
+3. a fresh GPU run: the same incoherent selection as the CPU run, up to templates at the threshold;
+4. the fresh run with the waveforms streamed from disk instead of kept on the device: identical;
+5. priority sampling: the evidence estimate is unbiased over selection seeds, against the exact
+   value (no thinning).
+These replace the research gate scripts (research/coherent-kernel/gpu_check.py,
+research/incoherent-gpu/gpu_check.py) as the permanent checks; tolerances are theirs.
+"""
+
+import json
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+
+pytestmark = pytest.mark.gpu
+
+APPROXIMANT = "IMRPhenomXODE"
+BANK_SIZE = 512
+BLOCKSIZE = 64
+N_EXT = 64
+N_PHI = 16
+N_T = 32
+SEED = 20261129
+INJECTION = dict(m1=30.0, m2=25.0, s1x_n=0.0, s1y_n=0.0, s1z=0.05, s2x_n=0.0, s2y_n=0.0, s2z=-0.05,
+                 iota=np.pi / 3, ra=1.0, dec=0.3, psi=0.4, phi_ref=0.7, d_luminosity=900.0,
+                 t_geocenter=0.0, l1=0.0, l2=0.0, f_ref=50.0)
+
+
+def _bank(path):
+    from dot_pe import config, waveform_banks
+    rng = np.random.default_rng(0)
+    n = BANK_SIZE
+    samples = pd.DataFrame({
+        "m1": INJECTION["m1"] + 1.5 * rng.normal(size=n), "m2": INJECTION["m2"] + 1.5 * rng.normal(size=n),
+        "s1z": 0.1 * rng.normal(size=n), "s1x_n": np.zeros(n), "s1y_n": np.zeros(n),
+        "s2z": 0.1 * rng.normal(size=n), "s2x_n": np.zeros(n), "s2y_n": np.zeros(n),
+        "iota": rng.uniform(0, np.pi, n), "log_prior_weights": np.zeros(n)})
+    path.mkdir()
+    samples.to_feather(path / "intrinsic_sample_bank.feather")
+    cfg = {"bank_size": n, "fbin": config.DEFAULT_FBIN.tolist(), "f_ref": 50.0, "approximant": APPROXIMANT,
+           "blocksize": BLOCKSIZE, "m_arr": [2, 1, 3, 4]}
+    json.dump(cfg, open(path / "bank_config.json", "w"))
+    waveform_banks.create_waveform_bank_from_samples(
+        samples_path=path / "intrinsic_sample_bank.feather", bank_config_path=path / "bank_config.json",
+        waveform_dir=path / "waveforms", n_pool=1, blocksize=BLOCKSIZE, approximant=APPROXIMANT)
+    return path
+
+
+def _kwargs(tmp, event, bank, name, **kw):
+    m1, m2 = INJECTION["m1"], INJECTION["m2"]
+    return dict(event=str(event), bank_folder=[str(bank)], n_ext=N_EXT, n_phi=N_PHI, n_t=N_T,
+                blocksize=BLOCKSIZE, single_detector_blocksize=BLOCKSIZE, seed=SEED, draw_subset=False,
+                event_dir=str(tmp), rundir=str(tmp / name),
+                mchirp_guess=(m1 * m2) ** 0.6 / (m1 + m2) ** 0.2) | kw
+
+
+@pytest.fixture(scope="module")
+def tiny(tmp_path_factory):
+    pytest.importorskip("lalsimulation")
+    from cogwheel.data import EventData
+    from dot_pe import config, mp_inference
+    tmp = tmp_path_factory.mktemp("gpu")
+    ed = EventData.gaussian_noise("tiny", **config.EVENT_DATA_KWARGS, seed=1)
+    ed.inject_signal(INJECTION, APPROXIMANT)
+    event = tmp / "tiny.npz"
+    ed.to_npz(filename=event)
+    bank = _bank(tmp / "bank")
+    cpu = mp_inference.run(**_kwargs(tmp, event, bank, "cpu", n_workers=2))
+    return {"tmp": tmp, "event": event, "bank": bank, "cpu": Path(cpu)}
+
+
+def _summary(rd):
+    return json.load(open(Path(rd) / "summary_results.json"))
+
+
+def _posterior(rd):
+    from cogwheel.utils import read_json
+    return read_json(Path(rd) / "Posterior.json")
+
+
+def _par_dic_0(rd):
+    return _posterior(rd).likelihood.par_dic_0
+
+
+def test_lookup_table_matches_cogwheel():
+    import cupy as cp
+    from cogwheel.likelihood import LookupTable
+    from dot_pe_gpu.lookup_table import GPULookupTable
+    rng = np.random.default_rng(0)
+    norm_h = 10 ** rng.uniform(0.5, 7.5, 200_000)
+    dh, hh = rng.uniform(-40, 120, norm_h.size) * norm_h, norm_h ** 2
+    got = GPULookupTable().lnlike_marginalized(cp.asarray(dh, cp.float32), cp.asarray(hh, cp.float32)).get()
+    assert np.abs(got - LookupTable().lnlike_marginalized(dh, hh)).max() <= 2e-3
+
+
+@pytest.fixture(scope="module")
+def recycled(tiny):
+    from dot_pe_gpu.run import run
+    cpu = tiny["cpu"]
+    rd = run(**_kwargs(tiny["tmp"], tiny["event"], tiny["bank"], "gpu_recycled", load_inds=True,
+                       inds_path={"bank_0": str(cpu / "banks/bank_0/intrinsic_samples.npz")},
+                       extrinsic_samples=str(cpu / "extrinsic_samples.feather")))
+    return Path(rd)
+
+
+def test_recycled_bestfit_matches_cpu(tiny, recycled):
+    cpu = tiny["cpu"]
+    assert _par_dic_0(recycled) == _par_dic_0(cpu), "different reference waveform: results not comparable"
+    a, b = _summary(cpu), _summary(recycled)
+    assert abs(a["ln_evidence"] - b["ln_evidence"]) <= 1e-3
+    for k in ("n_effective_i", "n_effective_e"):
+        assert b[k] == pytest.approx(a[k], rel=1e-2)
+    cols = ["i", "e", "o", "bestfit_lnlike", "lnl_marginalized"]
+    pa = pd.read_feather(cpu / "banks/bank_0/prob_samples.feather", columns=cols)
+    pb = pd.read_feather(recycled / "banks/bank_0/prob_samples.feather", columns=cols)
+    m = pa.merge(pb, on=["i", "e", "o"], suffixes=("_c", "_g"))
+    assert len(m) >= 0.999 * max(len(pa), len(pb))
+    assert np.abs(m.bestfit_lnlike_c - m.bestfit_lnlike_g).max() <= 1e-3
+    assert np.abs(m.lnl_marginalized_c - m.lnl_marginalized_g).max() <= 2e-3
+
+
+@pytest.fixture(scope="module")
+def fresh(tiny):
+    from dot_pe_gpu.run import run
+    out = {}
+    for name, resident in (("gpu_fresh", True), ("gpu_fresh_stream", False)):
+        out[name] = Path(run(**_kwargs(tiny["tmp"], tiny["event"], tiny["bank"], name, residency=resident)))
+    return out
+
+
+def test_fresh_selection_matches_cpu(tiny, fresh):
+    za = np.load(tiny["cpu"] / "banks/bank_0/intrinsic_samples.npz")
+    zb = np.load(fresh["gpu_fresh"] / "banks/bank_0/intrinsic_samples.npz")
+    a, b = set(za["inds"].tolist()), set(zb["inds"].tolist())
+    assert len(a ^ b) <= max(1, len(a) // 100), (len(a), len(b), len(a ^ b))
+    common = sorted(a & b)
+    la = dict(zip(za["inds"].tolist(), za["incoherent_lnlikes"]))
+    lb = dict(zip(zb["inds"].tolist(), zb["incoherent_lnlikes"]))
+    assert max(abs(la[i] - lb[i]) for i in common) <= 1e-4
+
+
+def test_streaming_equals_resident(fresh):
+    a, b = _summary(fresh["gpu_fresh"]), _summary(fresh["gpu_fresh_stream"])
+    for k in ("ln_evidence", "n_effective_i", "n_effective_e"):
+        assert b[k] == pytest.approx(a[k], rel=1e-9, abs=1e-9)
+
+
+def test_priority_sampling_unbiased(tiny):
+    """Bank-level ln Z from coherent_bank_gpu: thinned to `size_limit` rows by priority sampling
+    over 20 seeds, against the exact value (size_limit above the number of rows)."""
+    from cogwheel.data import EventData
+    from dot_pe.utils import resolve_bank_modes
+    from dot_pe_gpu.coherent_stage import coherent_bank_gpu
+    from dot_pe_gpu.lookup_table import GPULookupTable
+    from dot_pe_gpu.stages import H_SCALE
+    cpu, tmp = tiny["cpu"], tiny["tmp"]
+    post = _posterior(cpu)
+    cfg = json.load(open(tiny["bank"] / "bank_config.json"))
+    z = np.load(cpu / "banks/bank_0/intrinsic_samples.npz")
+    order = np.argsort(z["inds"])
+    common = dict(bank_id="bank_0", bank_index=0, bank_path=tiny["bank"],
+                  event_data=EventData.from_npz(filename=tiny["event"]), par_dic_0=post.likelihood.par_dic_0,
+                  fbin=np.asarray(cfg["fbin"]), approximant=cfg["approximant"],
+                  m_arr=resolve_bank_modes(cfg)[1], n_phi=N_PHI, n_ext=N_EXT, n_int_k=BANK_SIZE,
+                  inds=z["inds"][order], h_raw_scaled=None, h_scale=H_SCALE, blocksize=BLOCKSIZE,
+                  max_bestfit_lnlike_diff=20, rundir=cpu, row_selection="phase_marginalized_priority",
+                  selected_lnlikes=z["incoherent_lnlikes"][order], lookup=GPULookupTable())
+    exact = coherent_bank_gpu(**common, size_limit=10 ** 9, selection_seed=0,
+                              bank_rundir=tmp / "prio_exact")
+    n_rows = len(pd.read_feather(tmp / "prio_exact/prob_samples.feather", columns=["i"]))
+    k = max(10, n_rows // 10)
+    assert n_rows > 2 * k, n_rows
+    est = np.array([coherent_bank_gpu(**common, size_limit=k, selection_seed=s,
+                                      bank_rundir=tmp / f"prio_{s}")["lnZ_k"] for s in range(1, 21)])
+    ratio = np.exp(est - exact["lnZ_k"])  # unbiased for 1
+    zscore = (ratio.mean() - 1) / (ratio.std(ddof=1) / np.sqrt(len(ratio)))
+    assert abs(zscore) < 3.29, (ratio.mean(), ratio.std(ddof=1), zscore)

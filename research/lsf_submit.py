@@ -67,7 +67,7 @@ def main() -> None:
     logs = REPO / "artifacts/research/logs" / a.name
     logs.mkdir(parents=True, exist_ok=True)
     py = f"/home/projects/barakz/jonatahm/miniconda3/envs/{a.env}/bin/python"
-    pythonpath = (f"export PYTHONPATH={REPO}:{REPO}/dot-pe-gpu:$PYTHONPATH"
+    pythonpath = (f"export PYTHONPATH={REPO}:$PYTHONPATH"
                   if a.env in ("dot-pe", "dot-pe-gpu") else "")
     script = f"""#!/bin/bash
 #BSUB -J {a.name}

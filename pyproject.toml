@@ -30,6 +30,9 @@ dev = [
     "ipython",
     "pytest",
 ]
+gpu = [
+    "cupy-cuda12x",
+]
 
 [project.urls]
 Homepage = "https://github.com/jonatahm/dot-pe"

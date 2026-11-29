@@ -1,6 +1,8 @@
 # GPU dot-PE: research index
 
-Branch `gpu-v2`, from `size-limit` (dcf9ed9). The code is in `dot-pe-gpu/dot_pe_gpu/`. The rules
+Branch `gpu-v2`, from `size-limit` (dcf9ed9). The code is in `dot_pe_gpu/` (until 2026-11-29 in
+`dot-pe-gpu/dot_pe_gpu/`, the path older reports cite) and its tests in `tests/gpu/`. Install:
+`pip install -e .[gpu]` (CuPy for CUDA 12; `module load CUDA/12.6.0` on the cluster). The rules
 are in [protocol.md](protocol.md) and the dated log is in [progress.md](progress.md).
 
 ## Goal and success criterion

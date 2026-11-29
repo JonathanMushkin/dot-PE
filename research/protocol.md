@@ -219,7 +219,8 @@ The forensics measurement and the acceptance experiment follow the full protocol
   minutes each) at most 20 at once. GPU budget: see "GPU usage".
 - A full rerun needs a design that names the gate it passes, the expected wall time and peak
   memory (extrapolated from a measured pilot), and accept/reject numbers fixed before submission.
-- GPU code lives in `dot-pe-gpu/dot_pe_gpu/`, with tests in `dot-pe-gpu/tests/`. Code in
+- GPU code lives in `dot_pe_gpu/` (before 2026-11-29: `dot-pe-gpu/dot_pe_gpu/`), with tests in
+  `tests/gpu/` (tests marked `gpu` are skipped without a CUDA device). Code in
   `dot_pe/` changes only where the GPU package needs a hook, and `pytest tests/` passes after any
   such change. New code comes with unit tests, and they pass before any run uses it.
 - A failed acceptance test is reported as a null result. It is not re-tuned and rerun without a
