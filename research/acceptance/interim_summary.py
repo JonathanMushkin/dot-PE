@@ -122,8 +122,8 @@ def main():
          "## 5. Points to look at (written 2026-11-28 from the tables above)",
          "",
          "1. Recycled Δ ln Z is far above the seed scatter on events 3 (0.081 against 4e-8), 1 (0.030 "
-         "against 3e-6) and R (0.012 against 7e-6). It passes because of the 0.1 floor, but it is a "
-         "systematic GPU–CPU difference, not sampling noise. Its cause is not known.",
+         "against 3e-6) and R (0.012 against 7e-6). It is systematic, not sampling noise; its cause is the "
+         "reference waveform of stage 1 (item 4).",
          "2. Event 5 has a low effective sample size (production n_eff_e 30). Its JS divergences "
          "(0.14 to 0.21 bits) are large in every comparison; the threshold there is set by the sampling "
          "floor (2 × floor = 0.30 bits on chieff). The corner plot is the better judge.",
@@ -134,12 +134,19 @@ def main():
          "priority-sampling against bestfit difference, not a GPU one.",
          "4. Section 4 fails on 4 of 8 events (all at Δ ln Z ≤ 0.081, against the user's tolerance of "
          "order 1), and its Δ ln Z equals the recycled Δ ln Z of section 2 "
-         "(event 3: 0.081 in both). Production and the reference agree with each other; the GPU differs "
-         "from both by the same amount. On identical inputs the largest marginalized ln L differs by up to "
-         "0.070 (event 2) and the largest best-fit ln L by up to 1.08 (event R, whose ln Z nevertheless "
-         "agrees to 4e-5). This points to the GPU coherent stage, precision or the best-fit "
-         "definition (not yet examined). P2's coherent-kernel tolerance (relative error of the marginalized ln L "
-         "below 1e-3, i.e. up to 0.24 at ln L 240) was looser than the 1e-3 absolute ln Z criterion here.",
+         "(event 3: 0.081 in both). Cause (checked 2026-11-29 with `research/acceptance/lnz_diff.py` on "
+         "events 3 and 1): stage 1 fits the relative-binning reference waveform `par_dic_0` with an "
+         "optimizer (`Posterior.from_event`). The GPU runs refit it and landed at slightly different "
+         "points (detector-frame m1 172.166 against 172.131 M_sun on event 3, 63.49 against 63.57 on "
+         "event 1), while the CPU reference reruns reused production's exactly on 7 of 8 events. "
+         "Consequences: 97 to 99 % of the kept rows are shared; on them `h_h` and `d_h` are lower on the GPU "
+         "by a nearly constant fraction (3.3e-4 on event 3; for `h_h` 5.2e-4 on event 1, in every bank) "
+         "and ln L by the Δ ln Z itself; rows kept by one run only contribute about e^-8 of the evidence; "
+         "the response and time-shift arrays are identical. Where m1 agrees to 1e-3 M_sun or better "
+         "(events 4, 6, 7), Δ ln Z ≤ 2e-4. The difference is the relative-binning error of a different "
+         "reference waveform, not GPU arithmetic, and it occurs between CPU runs too (o4b P2: "
+         "GW240525_201644, rows up to 0.34 apart in `bestfit_lnlike`). The user accepts errors of this "
+         "size. Not done: a GPU rerun with production's `Posterior.json`, which would confirm it directly.",
          "",
          "## 6. Not yet available",
          "",
