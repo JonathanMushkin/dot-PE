@@ -56,4 +56,5 @@ setups, and on a GPU model other than the L40S used so far?
 4. **Not covered:**
    - a machine outside this cluster;
    - the pip-wheel CUDA install (`cupy-cuda12x[ctk]`);
-   - a bank with a mode set other than [2, 1, 3, 4].
+   - a bank with a mode set other than [2, 1, 3, 4] (added later the same day:
+     `tests/gpu/test_gpu.py::test_other_mode_sets_match_cpu`).

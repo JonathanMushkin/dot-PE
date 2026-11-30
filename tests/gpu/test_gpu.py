@@ -13,7 +13,9 @@ into Gaussian noise (H, L, V), and a CPU run of ``dot_pe.mp_inference.run`` on i
 4. the fresh run with the waveforms streamed from disk instead of kept on the device:
    identical;
 5. priority sampling: the evidence estimate is unbiased over selection seeds, against
-   the exact value (no thinning).
+   the exact value (no thinning);
+6. banks with other mode sets (m = 2 only; m = 2, 3): checks 2 and 3 on their own CPU
+   runs.
 
 These replace the research gate scripts (research/coherent-kernel/gpu_check.py,
 research/incoherent-gpu/gpu_check.py) as the permanent checks; tolerances are theirs.
@@ -57,8 +59,9 @@ INJECTION = dict(
 )
 
 
-def _bank(path):
-    """Build a 512-template bank around the injection in `path`."""
+def _bank(path, m_arr=(2, 1, 3, 4)):
+    """Build a 512-template bank around the injection in `path`, with the harmonic
+    modes of ``APPROXIMANT`` whose m is in `m_arr`."""
     from dot_pe import config, waveform_banks
 
     rng = np.random.default_rng(0)
@@ -85,7 +88,7 @@ def _bank(path):
         "f_ref": 50.0,
         "approximant": APPROXIMANT,
         "blocksize": BLOCKSIZE,
-        "m_arr": [2, 1, 3, 4],
+        "m_arr": list(m_arr),
     }
     json.dump(cfg, open(path / "bank_config.json", "w"))
     waveform_banks.create_waveform_bank_from_samples(
@@ -122,21 +125,26 @@ def _kwargs(tmp, event, bank, name, **kw):
     )
 
 
-@pytest.fixture(scope="module")
-def tiny(tmp_path_factory):
-    """The injected event, the bank and a CPU run on them (bestfit)."""
+def _problem(tmp, m_arr=(2, 1, 3, 4)):
+    """The injected event, a bank with modes `m_arr` and a CPU run on them
+    (bestfit)."""
     pytest.importorskip("lalsimulation")
     from cogwheel.data import EventData
     from dot_pe import config, mp_inference
 
-    tmp = tmp_path_factory.mktemp("gpu")
     ed = EventData.gaussian_noise("tiny", **config.EVENT_DATA_KWARGS, seed=1)
     ed.inject_signal(INJECTION, APPROXIMANT)
     event = tmp / "tiny.npz"
     ed.to_npz(filename=event)
-    bank = _bank(tmp / "bank")
+    bank = _bank(tmp / "bank", m_arr)
     cpu = mp_inference.run(**_kwargs(tmp, event, bank, "cpu", n_workers=2))
     return {"tmp": tmp, "event": event, "bank": bank, "cpu": Path(cpu)}
+
+
+@pytest.fixture(scope="module")
+def tiny(tmp_path_factory):
+    """The tiny problem with the four modes m = 2, 1, 3, 4."""
+    return _problem(tmp_path_factory.mktemp("gpu"))
 
 
 def _summary(rd):
@@ -173,17 +181,16 @@ def test_lookup_table_matches_cogwheel():
     assert np.abs(got - LookupTable().lnlike_marginalized(dh, hh)).max() <= 2e-3
 
 
-@pytest.fixture(scope="module")
-def recycled(tiny):
+def _run_recycled(problem):
     """GPU run on the CPU run's intrinsic selection and extrinsic samples (bestfit)."""
     from dot_pe_gpu.run import run
 
-    cpu = tiny["cpu"]
+    cpu = problem["cpu"]
     rd = run(
         **_kwargs(
-            tiny["tmp"],
-            tiny["event"],
-            tiny["bank"],
+            problem["tmp"],
+            problem["event"],
+            problem["bank"],
             "gpu_recycled",
             load_inds=True,
             inds_path={"bank_0": str(cpu / "banks/bank_0/intrinsic_samples.npz")},
@@ -193,10 +200,8 @@ def recycled(tiny):
     return Path(rd)
 
 
-def test_recycled_bestfit_matches_cpu(tiny, recycled):
-    """Same reference waveform, ln Z, effective sample sizes and kept rows as the CPU
-    run."""
-    cpu = tiny["cpu"]
+def _check_recycled(cpu, recycled):
+    """Same reference waveform, ln Z, effective sample sizes and kept rows."""
     assert _par_dic_0(recycled) == _par_dic_0(cpu), (
         "different reference waveform: results not comparable"
     )
@@ -211,6 +216,31 @@ def test_recycled_bestfit_matches_cpu(tiny, recycled):
     assert len(m) >= 0.999 * max(len(pa), len(pb))
     assert np.abs(m.bestfit_lnlike_c - m.bestfit_lnlike_g).max() <= 1e-3
     assert np.abs(m.lnl_marginalized_c - m.lnl_marginalized_g).max() <= 2e-3
+
+
+def _check_selection(cpu, gpu):
+    """The GPU run selects the CPU run's templates, up to 1% at the threshold, with
+    the same incoherent log-likelihoods."""
+    za = np.load(cpu / "banks/bank_0/intrinsic_samples.npz")
+    zb = np.load(gpu / "banks/bank_0/intrinsic_samples.npz")
+    a, b = set(za["inds"].tolist()), set(zb["inds"].tolist())
+    assert len(a ^ b) <= max(1, len(a) // 100), (len(a), len(b), len(a ^ b))
+    common = sorted(a & b)
+    la = dict(zip(za["inds"].tolist(), za["incoherent_lnlikes"]))
+    lb = dict(zip(zb["inds"].tolist(), zb["incoherent_lnlikes"]))
+    assert max(abs(la[i] - lb[i]) for i in common) <= 1e-4
+
+
+@pytest.fixture(scope="module")
+def recycled(tiny):
+    """GPU run on the tiny problem's CPU selection and extrinsic samples."""
+    return _run_recycled(tiny)
+
+
+def test_recycled_bestfit_matches_cpu(tiny, recycled):
+    """Same reference waveform, ln Z, effective sample sizes and kept rows as the CPU
+    run."""
+    _check_recycled(tiny["cpu"], recycled)
 
 
 @pytest.fixture(scope="module")
@@ -232,14 +262,24 @@ def fresh(tiny):
 
 def test_fresh_selection_matches_cpu(tiny, fresh):
     """The fresh run selects the CPU run's templates, up to 1% at the threshold."""
-    za = np.load(tiny["cpu"] / "banks/bank_0/intrinsic_samples.npz")
-    zb = np.load(fresh["gpu_fresh"] / "banks/bank_0/intrinsic_samples.npz")
-    a, b = set(za["inds"].tolist()), set(zb["inds"].tolist())
-    assert len(a ^ b) <= max(1, len(a) // 100), (len(a), len(b), len(a ^ b))
-    common = sorted(a & b)
-    la = dict(zip(za["inds"].tolist(), za["incoherent_lnlikes"]))
-    lb = dict(zip(zb["inds"].tolist(), zb["incoherent_lnlikes"]))
-    assert max(abs(la[i] - lb[i]) for i in common) <= 1e-4
+    _check_selection(tiny["cpu"], fresh["gpu_fresh"])
+
+
+@pytest.mark.parametrize("m_arr", [(2,), (2, 3)], ids=["m2", "m23"])
+def test_other_mode_sets_match_cpu(tmp_path_factory, m_arr):
+    """Banks with other mode sets (one mode, and two modes with three mode pairs):
+    the recycled run matches the CPU run, and a fresh run selects its templates."""
+    from dot_pe_gpu.run import run
+
+    problem = _problem(tmp_path_factory.mktemp(f"gpu_modes_{len(m_arr)}"), m_arr)
+    amp = np.load(problem["bank"] / "waveforms/amplitudes_block_0.npy")
+    assert amp.shape[1] == len(m_arr), amp.shape  # (n, n_modes, n_pol, n_fbin)
+    cpu = problem["cpu"]
+    _check_recycled(cpu, _run_recycled(problem))
+    fresh = Path(
+        run(**_kwargs(problem["tmp"], problem["event"], problem["bank"], "gpu_fresh"))
+    )
+    _check_selection(cpu, fresh)
 
 
 def test_memory_monitor_device_peak():

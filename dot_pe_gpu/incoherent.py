@@ -31,9 +31,30 @@ if TYPE_CHECKING:
 
 
 # ── CUDA kernel ───────────────────────────────────────────────────────────
+
+
+def mode_defines(n_modes: int) -> tuple[str, str]:
+    """
+    Compiler options that set the kernels' mode counts.
+
+    The kernels keep per-mode values in fixed-size arrays, so the counts are
+    compile-time constants: NM, the number of harmonic modes, and NMM = NM (NM + 1) / 2,
+    the number of mode pairs (m, m') with m <= m'.
+
+    Parameters
+    ----------
+    n_modes
+        Number of harmonic modes of the bank, ``len(m_arr)``.
+
+    Returns
+    -------
+    ("-DNM=...", "-DNMM=...") for ``cupy.RawModule(options=...)``.
+    """
+    return f"-DNM={n_modes}", f"-DNMM={n_modes * (n_modes + 1) // 2}"
+
+
+# NM and NMM come from mode_defines.
 _KERNEL_SRC = r"""
-#define NM 4
-#define NMM 10
 #define INF_F __int_as_float(0x7f800000)
 
 // One thread per (template i, phase o): max over the time grid of the polarization-solved lnlike.
@@ -198,7 +219,7 @@ class IncoherentGPU:
     n_t, n_phi
         Sizes of the time and phase grids, as in ``run_for_single_detector``.
     m_arr
-        Harmonic modes of the bank (4 modes).
+        m of the bank's harmonic modes (any number; must include 2).
     dt_likelihood
         Likelihood whose ``_h2plus0_fbin`` and ``_polyfit_weights`` define the
         linear-free time shift (default: the first detector's, as the CPU incoherent
@@ -220,8 +241,12 @@ class IncoherentGPU:
 
         self.cp = cp
         self.m_arr = np.asarray(m_arr)
-        if len(self.m_arr) != 4:
-            raise NotImplementedError("kernels are compiled for 4 modes")
+        if 2 not in self.m_arr:
+            raise ValueError(
+                f"m_arr {self.m_arr.tolist()} has no m = 2 "
+                "(the linear-free time shift is fitted on the (2, 2) mode)"
+            )
+        self.n_modes = len(self.m_arr)
         self.n_t, self.n_phi = int(n_t), int(n_phi)
         lk = dt_likelihood or sdps[0].likelihood
         self.fbin_h = np.asarray(lk.fbin, float)
@@ -230,7 +255,8 @@ class IncoherentGPU:
         self.polyfit_w = cp.asarray(np.asarray(lk._polyfit_weights, float))
         self.m2 = list(self.m_arr).index(2)
         self.m_inds, self.mprime_inds = map(
-            list, zip(*itertools.combinations_with_replacement(range(4), 2))
+            list,
+            zip(*itertools.combinations_with_replacement(range(self.n_modes), 2)),
         )
         phi = np.linspace(0, 2 * np.pi, self.n_phi, endpoint=False)
         # complex128 phasors of <d|h> (m, o) and <h|h> (M, o)
@@ -258,7 +284,8 @@ class IncoherentGPU:
                 }
             )
         self.kernel = cp.RawModule(
-            code=_KERNEL_SRC, options=("--use_fast_math",)
+            code=_KERNEL_SRC,
+            options=("--use_fast_math", *mode_defines(self.n_modes)),
         ).get_function("k_single_det")
 
     def linfree_dt(self, h: cp.ndarray) -> cp.ndarray:
@@ -325,7 +352,8 @@ class IncoherentGPU:
         res = cp.empty(n_i * self.n_phi, cp.float32)
         grid = ((n_i * self.n_phi + self.THREADS - 1) // self.THREADS,)
         for d, det in enumerate(self.dets):
-            x = (det["dh_w"][None] * hc).reshape(n_i * 8, -1)  # (i m p, b) complex128
+            # (i m p, b) complex128
+            x = (det["dh_w"][None] * hc).reshape(n_i * self.n_modes * 2, -1)
             dh = cp.ascontiguousarray(cp.matmul(x, det["tsc"]))  # (i m p, t)
             hh = cp.einsum(
                 "MpPb, iMpb, iMPb -> iMpP",

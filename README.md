@@ -67,9 +67,10 @@ inputs on a machine without a GPU.
 
 ### Differences from `mp_inference.run`
 
-1. Banks must have the four harmonic modes `m_arr = [2, 1, 3, 4]` (e.g. IMRPhenomXPHM
-   banks); other mode sets raise `NotImplementedError`.
-2. `n_phi` must be below 511.
+1. Any set of harmonic modes is supported (the kernels are compiled for the bank's number
+   of modes), as long as it includes m = 2.
+2. `n_phi` must be below 511, and (number of modes + number of mode pairs) × `n_phi` × 8
+   bytes must fit in 48 KB: `n_phi` <= 438 with the four modes `m_arr = [2, 1, 3, 4]`.
 3. `bank_logw_override` is not supported. `n_workers` and `profile` are accepted and
    ignored.
 4. GPU memory: by default, the waveforms selected in the incoherent stage stay on the GPU

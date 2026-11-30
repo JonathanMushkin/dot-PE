@@ -38,6 +38,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
+from .incoherent import mode_defines
 from .lookup_table import LOOKUP_DEVICE_SRC, GPULookupTable
 
 if TYPE_CHECKING:
@@ -52,12 +53,10 @@ MAX_EMIT_ROWS = 200_000_000  # device buffer limit for emitted rows (bestfit mod
 
 
 # ── CUDA kernels ──────────────────────────────────────────────────────────
+# NM (modes) and NMM (mode pairs) come from incoherent.mode_defines.
 _KERNEL_SRC = (
     LOOKUP_DEVICE_SRC
     + r"""
-#define NM 4
-#define NMM 10
-#define MAXPHI 256
 #define INF_F __int_as_float(0x7f800000)
 
 __device__ __forceinline__ unsigned long long splitmix64(unsigned long long z) {
@@ -311,8 +310,8 @@ class CoherentGPU:
         self.bank_index = int(setup.get("bank_index", 0))
         self.n_phi = int(setup["n_phi"])
         self.m_arr = np.asarray(setup["m_arr"])
-        if len(self.m_arr) != 4:
-            raise NotImplementedError("kernels are compiled for 4 modes")
+        self.n_modes = len(self.m_arr)
+        self.n_pairs = self.n_modes * (self.n_modes + 1) // 2
         if self.n_phi >= 511:
             raise ValueError(
                 "n_phi must be < 511 "
@@ -368,10 +367,20 @@ class CoherentGPU:
         self.dp = cp.asarray(dp.astype(np.complex64))
         self.hp = cp.asarray(hp.astype(np.complex64))
 
-        mod = cp.RawModule(code=_KERNEL_SRC, options=("--use_fast_math",))
+        mod = cp.RawModule(
+            code=_KERNEL_SRC,
+            options=("--use_fast_math", *mode_defines(self.n_modes)),
+        )
         self.k_pairmax = mod.get_function("k_pairmax")
         self.k_eval = mod.get_function("k_eval")
-        self.shared_bytes = (4 + 10) * self.n_phi * 8
+        # complex64 phasors of <d|h> (modes) and <h|h> (mode pairs), per phase
+        self.shared_bytes = (self.n_modes + self.n_pairs) * self.n_phi * 8
+        if self.shared_bytes > 48 * 1024:
+            raise ValueError(
+                f"n_phi = {self.n_phi} with {self.n_modes} modes needs "
+                f"{self.shared_bytes} bytes of shared memory per block; the limit is "
+                f"49152 (n_phi <= {48 * 1024 // (8 * (self.n_modes + self.n_pairs))})"
+            )
         self.profile = False  # True: synchronize and record stage times in self.timings
         self.debug = False  # True: keep per-pair device arrays in self.last
         self.timings = {}
@@ -413,9 +422,9 @@ class CoherentGPU:
         Returns
         -------
         dh
-            (4, i, e) device complex64, per mode.
+            (m, i, e) device complex64, per mode.
         hh
-            (10, i, e) device complex64, per mode pair.
+            (mm, i, e) device complex64, per mode pair (m <= m').
         """
         cp = self.cp
         if h is None:
@@ -432,7 +441,7 @@ class CoherentGPU:
             cp.transpose(self.dh_w, (1, 0, 2, 3))[:, None]  # (m, 1, d, p, b)
             * cp.conj(cp.transpose(h, (1, 0, 2, 3)))[:, :, None]
         )  # (m, i, 1, p, b)
-        a = a.reshape(4, n_i, -1).astype(cp.complex64)
+        a = a.reshape(self.n_modes, n_i, -1).astype(cp.complex64)
         dh = cp.matmul(a, self.ext)  # (m, i, e)
         hh_idmpP = cp.einsum(
             "dmpPb, impb, imPb -> midpP",
@@ -441,7 +450,7 @@ class CoherentGPU:
             cp.conj(h[:, self.mprime_inds]),
         )
         hh = cp.matmul(
-            hh_idmpP.reshape(10, n_i, -1).astype(cp.complex64), self.ff
+            hh_idmpP.reshape(self.n_pairs, n_i, -1).astype(cp.complex64), self.ff
         )  # (mm, i, e)
         return cp.ascontiguousarray(dh), cp.ascontiguousarray(hh)
 

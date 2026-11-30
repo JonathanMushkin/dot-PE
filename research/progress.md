@@ -76,3 +76,5 @@ last column.
 | 939518 | 2026-11-30 09:10 | physics-short, 8 cores | tutorial 5, `mp_inference.run` baseline | 408 s | — | 0 | — | ln Z −0.9663, n_eff_i 259.1, n_eff_e 14.0 |
 | 939576 | 2026-11-30 09:13 | short-gpu, A40 (hgn30), shared, gmem 16 GB, 4 cores | `pytest tests/gpu`, then tutorial 5 on the GPU | 983 s | — | 16.4 | — | 40 passed (715 s); tutorial 182 s, ln Z −1.0026, other extrinsic draw (regime 2) |
 | 940044 | 2026-11-30 09:31 | short-gpu, A40, shared, gmem 16 GB, 4 cores | tutorial 5 on the GPU with the MP run's extrinsic samples | 126 s | — | 2.1 | — | regime 1 pass: Δ ln Z 1.5e-5, n_eff ratios 1.0001 |
+| 972567 | 2026-11-30 20:29 | physics-short, 2 cores | `tests/gpu` on CPU after the any-mode-set change | 60 s | — | 0 | — | 33 passed, 9 skipped (GPU tests) |
+| 972705 | 2026-11-30 20:32 | short-gpu, any GPU, shared, gmem 8 GB, 4 cores | `tests/gpu` with `test_other_mode_sets_match_cpu` (m = 2; m = 2, 3) | 1449 s on L40S (lgn23), killed and requeued by the host owner (`TERM_REQUEUE_OWNER`) after 37 tests; rerun 1758 s on A40 (hgn33) | 4.0 GB | 53.5 | — | 42 passed (rerun); the two mode-set tests take 641 s and 424 s |
