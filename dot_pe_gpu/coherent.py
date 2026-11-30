@@ -1,47 +1,60 @@
-"""Coherent stage of dot-PE on the GPU: one intrinsic block against all extrinsic samples.
+"""Coherent stage of dot-PE on the GPU: one intrinsic block against all extrinsic
+samples.
 
-``CoherentGPU.run_iblock`` is the device counterpart of ``dot_pe.thin_coherent.run_thin_iblock``
-and returns the same tuple. Semantics kept from the CPU code:
+``CoherentGPU.run_iblock`` is the device counterpart of
+``dot_pe.thin_coherent.run_thin_iblock`` and returns the same tuple. Semantics kept
+from the CPU code:
 
 1. Per row (i, e, o): <d|h> and <h|h> on the phase grid, the best-fit log-likelihood
    0.5 <d|h>^2 / <h|h> (0 where <d|h> <= 0), ``invalid_bestfit_mask`` and, if given,
    ``incoherent_bound_mask`` (both set the best fit to -inf).
-2. The running threshold over extrinsic blocks of ``blocksize_e`` (in order): a row of extrinsic
-   block j is accepted if its best fit exceeds max over earlier blocks j' < j of
-   (block maximum - ``max_bestfit_lnlike_diff``); -inf for j = 0.
+2. The running threshold over extrinsic blocks of ``blocksize_e`` (in order): a row of
+   extrinsic block j is accepted if its best fit exceeds max over earlier blocks
+   j' < j of (block maximum - ``max_bestfit_lnlike_diff``); -inf for j = 0.
 3. Accepted rows get ``lnl_marginalized`` from the lookup table and
    ``ln_posterior`` = lnl + logw_i + logw_e.
-4. ``row_selection="bestfit"``: the block keeps its ``max_output_per_block`` accepted rows of
-   highest best fit (the same set as the CPU's incremental trims).
-   ``row_selection="phase_marginalized_priority"``: one row per (i, e) pair with accepted rows,
-   phase drawn with probability w_o / W, ``ln_phase_marginalized_weight`` = ln W - ln N_k,
-   ``priority_key`` = that - ln u; the block keeps its ``max_output_per_block`` pairs of largest
-   key and ``priority_tau`` = the largest key it dropped.
-5. Discarded rows (not accepted): count, log-sum of exp(ln_posterior) and of exp(2 ln_posterior)
-   over every discarded row with a finite value, with lnl = 0 where <d|h> <= 0. The CPU estimates
-   the same sums from a random subsample, so the two agree only within its sampling error.
+4. ``row_selection="bestfit"``: the block keeps its ``max_output_per_block`` accepted
+   rows of highest best fit (the same set as the CPU's incremental trims).
+   ``row_selection="phase_marginalized_priority"``: one row per (i, e) pair with
+   accepted rows, phase drawn with probability w_o / W,
+   ``ln_phase_marginalized_weight`` = ln W - ln N_k, ``priority_key`` = that - ln u;
+   the block keeps its ``max_output_per_block`` pairs of largest key and
+   ``priority_tau`` = the largest key it dropped.
+5. Discarded rows (not accepted): count, log-sum of exp(ln_posterior) and of
+   exp(2 ln_posterior) over every discarded row with a finite value, with lnl = 0 where
+   <d|h> <= 0. The CPU estimates the same sums from a random subsample, so the two
+   agree only within its sampling error.
 
-Nothing of size (i, e, o) is stored: two passes over the (i, e) pairs each loop over the phase
-grid in registers. Only the kept rows leave the device. Random numbers come from a counter-based
-hash of (seed, bank, template, extrinsic sample, phase), so a GPU run is reproducible, but its
-draws differ from numpy's.
+Nothing of size (i, e, o) is stored: two passes over the (i, e) pairs each loop over
+the phase grid in registers. Only the kept rows leave the device. Random numbers come
+from a counter-based hash of (seed, bank, template, extrinsic sample, phase), so a GPU
+run is reproducible, but its draws differ from numpy's.
 """
 
 from __future__ import annotations
 
 import itertools
+from typing import TYPE_CHECKING
 
 import numpy as np
 
 from .lookup_table import LOOKUP_DEVICE_SRC, GPULookupTable
 
+if TYPE_CHECKING:
+    import cupy as cp
+
 MIN_D_LUMINOSITY = 1.0  # dot_pe.likelihood_calculating.MIN_D_LUMINOSITY
 INCOHERENT_BOUND_TOL = 20.0  # dot_pe.likelihood_calculating.INCOHERENT_BOUND_TOL
 DISC_STRIDE = 1  # 1: discarded-row statistics over every discarded row (exact)
-EMIT_MARGIN = 1e-3  # emit rows down to emit_cut - EMIT_MARGIN: pass 1 and 2 need not agree to the bit
+# Emit rows down to emit_cut - EMIT_MARGIN: passes 1 and 2 need not agree to the bit.
+EMIT_MARGIN = 1e-3
 MAX_EMIT_ROWS = 200_000_000  # device buffer limit for emitted rows (bestfit mode)
 
-_KERNEL_SRC = LOOKUP_DEVICE_SRC + r"""
+
+# ── CUDA kernels ──────────────────────────────────────────────────────────
+_KERNEL_SRC = (
+    LOOKUP_DEVICE_SRC
+    + r"""
 #define NM 4
 #define NMM 10
 #define MAXPHI 256
@@ -210,14 +223,29 @@ extern "C" __global__ void k_eval(
     }
 }
 """.replace("MIN_D", repr(float(MIN_D_LUMINOSITY)) + "f")
+)
 
 
-def running_thresholds(eb_max, max_diff):
-    """Threshold per extrinsic block of thin_coherent.run_thin_iblock's growing cut.
+# ── host helpers ──────────────────────────────────────────────────────────
 
-    eb_max[j]: maximum valid best fit in extrinsic block j (over the i-block). The CPU raises
-    its threshold to (maximum of the accepted rows - max_diff) after each block; when block j has
-    accepted rows, their maximum is eb_max[j]. Returns thr[j], the threshold block j is cut at.
+
+def running_thresholds(eb_max: np.ndarray, max_diff: float) -> np.ndarray:
+    """
+    Threshold per extrinsic block of ``thin_coherent.run_thin_iblock``'s growing cut.
+
+    The CPU raises its threshold to (maximum of the accepted rows - max_diff) after
+    each block; when block j has accepted rows, their maximum is eb_max[j].
+
+    Parameters
+    ----------
+    eb_max
+        Maximum valid best fit in each extrinsic block (over the i-block).
+    max_diff
+        ``max_bestfit_lnlike_diff``.
+
+    Returns
+    -------
+    thr[j], the threshold block j is cut at (-inf for j = 0).
     """
     eb_max = np.asarray(eb_max, float)
     thr = np.full(len(eb_max), -np.inf)
@@ -230,6 +258,7 @@ def running_thresholds(eb_max, max_diff):
 
 
 def _logsumexp_cp(cp, x):
+    """log sum exp over the finite entries of a device array; -inf if none."""
     x = x[cp.isfinite(x)]
     if x.size == 0:
         return -np.inf
@@ -237,21 +266,36 @@ def _logsumexp_cp(cp, x):
     return float(m + cp.log(cp.exp(x - m).sum()))
 
 
+# ── device stage ──────────────────────────────────────────────────────────
+
+
 class CoherentGPU:
-    """Device state of one bank's coherent stage; ``run_iblock`` per intrinsic block.
+    """
+    Device state of one bank's coherent stage; ``run_iblock`` per intrinsic block.
 
     Parameters
     ----------
-    setup : dict from ``dot_pe.thin_coherent.load_thin_setup`` (plus the keys mp_inference adds:
-        ``row_selection``, ``ln_N_k``, ``selection_seed``, ``bank_index``, optional
-        ``incoherent_lnlike_i``).
-    blocksize_e : size of the extrinsic blocks of the running threshold (production: blocksize).
+    setup
+        Dict from ``dot_pe.thin_coherent.load_thin_setup``, plus the keys
+        ``mp_inference`` adds: ``row_selection``, ``ln_N_k``, ``selection_seed``,
+        ``bank_index`` and, optionally, ``incoherent_lnlike_i``.
+    blocksize_e
+        Size of the extrinsic blocks of the running threshold (production: the
+        blocksize).
+    lookup
+        Device lookup table (default: a new ``GPULookupTable``).
     """
 
     THREADS = 256
 
-    def __init__(self, setup, blocksize_e=512, lookup=None):
+    def __init__(
+        self,
+        setup: dict,
+        blocksize_e: int = 512,
+        lookup: GPULookupTable | None = None,
+    ):
         import cupy as cp
+
         self.cp = cp
         self.setup = setup
         self.row_selection = setup.get("row_selection", "bestfit")
@@ -259,7 +303,9 @@ class CoherentGPU:
             raise ValueError(self.row_selection)
         self.use_priority = self.row_selection == "phase_marginalized_priority"
         if self.use_priority and setup.get("ln_N_k") is None:
-            raise ValueError('row_selection="phase_marginalized_priority" needs setup["ln_N_k"]')
+            raise ValueError(
+                'row_selection="phase_marginalized_priority" needs setup["ln_N_k"]'
+            )
         self.ln_n_k = float(setup.get("ln_N_k") or 0.0)
         self.seed = int(setup.get("selection_seed") or 0) & 0xFFFFFFFFFFFFFFFF
         self.bank_index = int(setup.get("bank_index", 0))
@@ -268,30 +314,44 @@ class CoherentGPU:
         if len(self.m_arr) != 4:
             raise NotImplementedError("kernels are compiled for 4 modes")
         if self.n_phi >= 511:
-            raise ValueError("n_phi must be < 511 (phase index uses 9 bits of the random-number counter)")
+            raise ValueError(
+                "n_phi must be < 511 "
+                "(phase index uses 9 bits of the random-number counter)"
+            )
         self.max_diff = float(setup["max_bestfit_lnlike_diff"])
         self.max_per_block = setup.get("max_output_per_block")
         self.blocksize_e = int(blocksize_e)
         self.lookup = lookup or GPULookupTable()
 
         self.m_inds, self.mprime_inds = map(
-            list, zip(*itertools.combinations_with_replacement(range(len(self.m_arr)), 2)))
+            list,
+            zip(*itertools.combinations_with_replacement(range(len(self.m_arr)), 2)),
+        )
 
-        response = np.asarray(setup["response_dpe"], float)            # (d, p, e)
-        timeshift = np.asarray(setup["timeshift_dbe"])                   # (d, b, e)
+        response = np.asarray(setup["response_dpe"], float)  # (d, p, e)
+        timeshift = np.asarray(setup["timeshift_dbe"])  # (d, b, e)
         asd = np.asarray(setup["asd_drift"], float)
         n_d, n_p, n_e = response.shape
         n_b = timeshift.shape[1]
         self.n_e = n_e
-        # ext[x = (d, p, b), e] = conj(timeshift[d, b, e]) * response[d, p, e] / asd[d]^2
-        ext = (np.conj(timeshift)[:, None, :, :]
-               * (response * asd[:, None, None] ** -2)[:, :, None, :]).reshape(n_d * n_p * n_b, n_e)
+        # ext[x = (d, p, b), e]
+        #     = conj(timeshift[d, b, e]) * response[d, p, e] / asd[d]^2
+        ext = (
+            np.conj(timeshift)[:, None, :, :]
+            * (response * asd[:, None, None] ** -2)[:, :, None, :]
+        ).reshape(n_d * n_p * n_b, n_e)
         self.ext = cp.asarray(ext.astype(np.complex64))
         # ff[(d, p, P), e] = response[d, p, e] response[d, P, e] / asd[d]^2
-        ff = np.einsum("dpe, dPe, d -> dpPe", response, response, asd ** -2).reshape(-1, n_e)
+        ff = np.einsum("dpe, dPe, d -> dpPe", response, response, asd**-2).reshape(
+            -1, n_e
+        )
         self.ff = cp.asarray(ff.astype(np.complex64))
-        self.dh_w = cp.asarray(np.asarray(setup["dh_weights_dmpb"], np.complex128))  # (d, m, p, b)
-        self.hh_w = cp.asarray(np.asarray(setup["hh_weights_dmppb"], np.complex128))  # (d, mm, p, P, b)
+        self.dh_w = cp.asarray(
+            np.asarray(setup["dh_weights_dmpb"], np.complex128)
+        )  # (d, m, p, b)
+        self.hh_w = cp.asarray(
+            np.asarray(setup["hh_weights_dmppb"], np.complex128)
+        )  # (d, mm, p, P, b)
         self.n_d, self.n_p, self.n_b = n_d, n_p, n_b
         self.fbin = cp.asarray(np.asarray(setup["fbin"], float))
         self.dt_linfree = np.asarray(setup["dt_linfree"], float)
@@ -302,7 +362,9 @@ class CoherentGPU:
 
         phi = np.linspace(0, 2 * np.pi, self.n_phi, endpoint=False)
         dp = np.exp(-1j * np.outer(self.m_arr, phi))
-        hp = np.exp(1j * np.outer(self.m_arr[self.m_inds] - self.m_arr[self.mprime_inds], phi))
+        hp = np.exp(
+            1j * np.outer(self.m_arr[self.m_inds] - self.m_arr[self.mprime_inds], phi)
+        )
         self.dp = cp.asarray(dp.astype(np.complex64))
         self.hp = cp.asarray(hp.astype(np.complex64))
 
@@ -310,46 +372,111 @@ class CoherentGPU:
         self.k_pairmax = mod.get_function("k_pairmax")
         self.k_eval = mod.get_function("k_eval")
         self.shared_bytes = (4 + 10) * self.n_phi * 8
-        self.profile = False   # True: synchronize and record stage times in self.timings
-        self.debug = False     # True: keep per-pair device arrays in self.last
+        self.profile = False  # True: synchronize and record stage times in self.timings
+        self.debug = False  # True: keep per-pair device arrays in self.last
         self.timings = {}
         self.last = {}
 
     def _tick(self, name, t0):
+        """With ``profile``: synchronize and add the time since t0 to
+        ``timings[name]``."""
         if not self.profile:
             return t0
         import time
+
         self.cp.cuda.Device().synchronize()
         t = time.perf_counter()
         self.timings[name] = self.timings.get(name, 0.0) + t - t0
         return t
 
-    # ── per-block inner products ────────────────────────────────────────────
-    def inner_products(self, i_block, amp=None, phase=None, h=None):
-        """dh (4, n_i, n_e) and hh (10, n_i, n_e) complex64 on the device.
+    # ── per-block inner products ──────────────────────────────────────────
+    def inner_products(
+        self,
+        i_block: np.ndarray,
+        amp: np.ndarray | None = None,
+        phase: np.ndarray | None = None,
+        h: cp.ndarray | None = None,
+    ) -> tuple[cp.ndarray, cp.ndarray]:
+        """
+        <d|h> and <h|h> of one intrinsic block against all extrinsic samples.
 
-        Waveforms either as host amp, phase (the time shift ``dt_linfree`` is applied here) or as
-        a device complex128 array h (i, m, p, b) with the time shift already applied.
+        Parameters
+        ----------
+        i_block
+            Template indices of the block.
+        amp, phase
+            (i, m, p, b) host amplitudes and phases; the time shift ``dt_linfree`` is
+            applied here. Not used if ``h`` is given.
+        h
+            (i, m, p, b) device complex128 waveforms with the time shift applied.
+
+        Returns
+        -------
+        dh
+            (4, i, e) device complex64, per mode.
+        hh
+            (10, i, e) device complex64, per mode pair.
         """
         cp = self.cp
         if h is None:
             dt = cp.asarray(self.dt_linfree[i_block])
-            ph = cp.asarray(phase) + 2 * np.pi * dt[:, None, None, None] * self.fbin[None, None, None, :]
-            h = cp.asarray(amp) * cp.exp(1j * ph)                          # (i, m, p, b) complex128
+            ph = (
+                cp.asarray(phase)
+                + 2 * np.pi * dt[:, None, None, None] * self.fbin[None, None, None, :]
+            )
+            h = cp.asarray(amp) * cp.exp(1j * ph)  # (i, m, p, b) complex128
         n_i = h.shape[0]
-        # A[m, i, (d, p, b)] = dh_w[d, m, p, b] * conj(h[i, m, p, b])  (float64, then complex64)
-        a = (cp.transpose(self.dh_w, (1, 0, 2, 3))[:, None]                 # (m, 1, d, p, b)
-             * cp.conj(cp.transpose(h, (1, 0, 2, 3)))[:, :, None])           # (m, i, 1, p, b)
+        # A[m, i, (d, p, b)] = dh_w[d, m, p, b] * conj(h[i, m, p, b])
+        # (float64, then complex64)
+        a = (
+            cp.transpose(self.dh_w, (1, 0, 2, 3))[:, None]  # (m, 1, d, p, b)
+            * cp.conj(cp.transpose(h, (1, 0, 2, 3)))[:, :, None]
+        )  # (m, i, 1, p, b)
         a = a.reshape(4, n_i, -1).astype(cp.complex64)
-        dh = cp.matmul(a, self.ext)                                         # (m, i, e)
-        hh_idmpP = cp.einsum("dmpPb, impb, imPb -> midpP", self.hh_w,
-                             h[:, self.m_inds], cp.conj(h[:, self.mprime_inds]))
-        hh = cp.matmul(hh_idmpP.reshape(10, n_i, -1).astype(cp.complex64), self.ff)  # (mm, i, e)
+        dh = cp.matmul(a, self.ext)  # (m, i, e)
+        hh_idmpP = cp.einsum(
+            "dmpPb, impb, imPb -> midpP",
+            self.hh_w,
+            h[:, self.m_inds],
+            cp.conj(h[:, self.mprime_inds]),
+        )
+        hh = cp.matmul(
+            hh_idmpP.reshape(10, n_i, -1).astype(cp.complex64), self.ff
+        )  # (mm, i, e)
         return cp.ascontiguousarray(dh), cp.ascontiguousarray(hh)
 
-    # ── one intrinsic block ─────────────────────────────────────────────────
-    def run_iblock(self, i_block, amp=None, phase=None, return_device=False, h=None):
+    # ── one intrinsic block ───────────────────────────────────────────────
+    def run_iblock(
+        self,
+        i_block: np.ndarray,
+        amp: np.ndarray | None = None,
+        phase: np.ndarray | None = None,
+        return_device: bool = False,
+        h: cp.ndarray | None = None,
+    ) -> tuple:
+        """
+        Coherent stage of one intrinsic block, as ``thin_coherent.run_thin_iblock``.
+
+        Parameters
+        ----------
+        i_block
+            Template indices of the block.
+        amp, phase, h
+            Waveforms, as in ``inner_products``.
+        return_device
+            Return the kept rows as a dict of device arrays instead of a DataFrame.
+
+        Returns
+        -------
+        With ``return_device=False``, the tuple of ``run_thin_iblock``:
+        (prob_samples, n_discarded, logsumexp_discarded, logsumsqrexp_discarded,
+        cached_dt_slice, n_distance_marginalizations).
+        With ``return_device=True``: (columns, n_discarded, logsumexp_discarded,
+        logsumsqrexp_discarded, n_distance_marginalizations), ``columns`` a dict of
+        device arrays.
+        """
         import time
+
         cp = self.cp
         t0 = time.perf_counter()
         i_block = np.asarray(i_block, dtype=np.int64)
@@ -357,22 +484,41 @@ class CoherentGPU:
         npairs = n_i * n_e
         dh, hh = self.inner_products(i_block, amp, phase, h)
         t0 = self._tick("inner_products", t0)
-        bound = (np.full(n_i, np.inf) if self.incoherent_i is None
-                 else self.incoherent_i[i_block] + INCOHERENT_BOUND_TOL)
+        bound = (
+            np.full(n_i, np.inf)
+            if self.incoherent_i is None
+            else self.incoherent_i[i_block] + INCOHERENT_BOUND_TOL
+        )
         bound_d = cp.asarray(bound.astype(np.float32))
         grid = ((npairs + self.THREADS - 1) // self.THREADS,)
         blk = (self.THREADS,)
 
         # Pass 1: pair maxima; running threshold per extrinsic block.
         pmax = cp.empty(npairs, cp.float32)
-        self.k_pairmax(grid, blk, (dh, hh, np.int32(n_i), np.int32(n_e), np.int32(n_phi),
-                                   self.dp, self.hp, bound_d, pmax), shared_mem=self.shared_bytes)
+        self.k_pairmax(
+            grid,
+            blk,
+            (
+                dh,
+                hh,
+                np.int32(n_i),
+                np.int32(n_e),
+                np.int32(n_phi),
+                self.dp,
+                self.hp,
+                bound_d,
+                pmax,
+            ),
+            shared_mem=self.shared_bytes,
+        )
         n_eb = (n_e + self.blocksize_e - 1) // self.blocksize_e
         pm = pmax.reshape(n_i, n_e)
         pad = n_eb * self.blocksize_e - n_e
         if pad:
             pm = cp.concatenate([pm, cp.full((n_i, pad), -cp.inf, cp.float32)], axis=1)
-        eb_max = pm.reshape(n_i, n_eb, self.blocksize_e).max(axis=(0, 2)).get().astype(float)
+        eb_max = (
+            pm.reshape(n_i, n_eb, self.blocksize_e).max(axis=(0, 2)).get().astype(float)
+        )
         thr = running_thresholds(eb_max, self.max_diff)
         thr_d = cp.asarray(thr.astype(np.float32))
         t0 = self._tick("pass1_threshold", t0)
@@ -384,18 +530,24 @@ class CoherentGPU:
         if self.use_priority or k is None:
             emit_cut = -np.inf
         else:
-            # The block's k-th best accepted row is >= the k-th largest accepted pair maximum.
+            # The block's k-th best accepted row is >= the k-th largest accepted pair
+            # maximum.
             acc_max = cp.where(accepted_pair, pm[:, :n_e], -cp.inf).ravel()
-            emit_cut = (-np.inf if n_acc_pairs <= k
-                        else float(cp.partition(acc_max, npairs - k)[npairs - k]))
+            emit_cut = (
+                -np.inf
+                if n_acc_pairs <= k
+                else float(cp.partition(acc_max, npairs - k)[npairs - k])
+            )
         if np.isfinite(emit_cut):
             emit_cut -= EMIT_MARGIN
             emit_cap = int((acc_max >= emit_cut - EMIT_MARGIN).sum()) * n_phi
         else:
             emit_cap = n_acc_pairs * n_phi
         if not self.use_priority and emit_cap > MAX_EMIT_ROWS:
-            raise RuntimeError(f"bestfit mode would emit up to {emit_cap} rows (> {MAX_EMIT_ROWS}); "
-                               "set max_output_per_block")
+            raise RuntimeError(
+                f"bestfit mode would emit up to {emit_cap} rows (> {MAX_EMIT_ROWS}); "
+                "set max_output_per_block"
+            )
         cap = npairs if self.use_priority else max(1, emit_cap)
 
         ln_ = lambda dtype: cp.empty(cap, dtype)
@@ -410,20 +562,59 @@ class CoherentGPU:
         disc_stride = DISC_STRIDE
         logw_i = cp.asarray(self.logw_i[i_block].astype(np.float32))
         ibank = cp.asarray(i_block)
-        self.k_eval(grid, blk, (
-            dh, hh, np.int32(n_i), np.int32(n_e), np.int32(n_phi), self.dp, self.hp, bound_d,
-            thr_d, np.int32(self.blocksize_e), logw_i, self.logw_e, ibank,
-            np.uint64(self.seed), np.int32(self.bank_index), np.float64(self.ln_n_k),
-            np.int64(disc_stride), np.int32(1 if self.use_priority else 0), np.float32(emit_cut),
-            emit_count, np.int32(cap), out_i, out_e, out_o, out_lnl, out_post, out_bf, out_dh,
-            out_hh, pair_lnw, pair_key, pair_nacc, pair_disc, *self.lookup.kernel_args(),
-        ), shared_mem=self.shared_bytes)
+        self.k_eval(
+            grid,
+            blk,
+            (
+                dh,
+                hh,
+                np.int32(n_i),
+                np.int32(n_e),
+                np.int32(n_phi),
+                self.dp,
+                self.hp,
+                bound_d,
+                thr_d,
+                np.int32(self.blocksize_e),
+                logw_i,
+                self.logw_e,
+                ibank,
+                np.uint64(self.seed),
+                np.int32(self.bank_index),
+                np.float64(self.ln_n_k),
+                np.int64(disc_stride),
+                np.int32(1 if self.use_priority else 0),
+                np.float32(emit_cut),
+                emit_count,
+                np.int32(cap),
+                out_i,
+                out_e,
+                out_o,
+                out_lnl,
+                out_post,
+                out_bf,
+                out_dh,
+                out_hh,
+                pair_lnw,
+                pair_key,
+                pair_nacc,
+                pair_disc,
+                *self.lookup.kernel_args(),
+            ),
+            shared_mem=self.shared_bytes,
+        )
 
         t0 = self._tick("pass2_eval", t0)
         if self.debug:
-            self.last = {"thr": thr, "pair_lnw": pair_lnw, "pair_key": pair_key,
-                         "pair_nacc": pair_nacc, "pmax": pmax, "emit_cut": emit_cut,
-                         "out_o": out_o}
+            self.last = {
+                "thr": thr,
+                "pair_lnw": pair_lnw,
+                "pair_key": pair_key,
+                "pair_nacc": pair_nacc,
+                "pmax": pmax,
+                "emit_cut": emit_cut,
+                "out_o": out_o,
+            }
         n_dist_marg = int(pair_nacc.sum())
         n_disc = n_rows - n_dist_marg
         disc = pair_disc.reshape(npairs, 3)
@@ -444,10 +635,16 @@ class CoherentGPU:
                 tau_blk = float(keys[order[k]])
                 sel = sel[order[:k]]
             cols = {
-                "i": ibank[sel // n_e], "e": (sel % n_e).astype(cp.int64), "o": out_o[sel],
-                "lnl_marginalized": out_lnl[sel], "ln_posterior": out_post[sel],
-                "bestfit_lnlike": out_bf[sel], "d_h_1Mpc": out_dh[sel], "h_h_1Mpc": out_hh[sel],
-                "ln_phase_marginalized_weight": pair_lnw[sel], "priority_key": pair_key[sel],
+                "i": ibank[sel // n_e],
+                "e": (sel % n_e).astype(cp.int64),
+                "o": out_o[sel],
+                "lnl_marginalized": out_lnl[sel],
+                "ln_posterior": out_post[sel],
+                "bestfit_lnlike": out_bf[sel],
+                "d_h_1Mpc": out_dh[sel],
+                "h_h_1Mpc": out_hh[sel],
+                "ln_phase_marginalized_weight": pair_lnw[sel],
+                "priority_key": pair_key[sel],
             }
             cols["priority_tau"] = cp.full(len(sel), tau_blk)
         else:
@@ -455,21 +652,37 @@ class CoherentGPU:
             if n_emit > cap:
                 raise RuntimeError(f"emit buffer overflow: {n_emit} > {cap}")
             if np.isfinite(emit_cut) and n_emit < k:
-                raise RuntimeError(f"emitted {n_emit} rows < k = {k} above emit_cut {emit_cut}")
+                raise RuntimeError(
+                    f"emitted {n_emit} rows < k = {k} above emit_cut {emit_cut}"
+                )
             sel = cp.arange(n_emit)
             if k is not None and n_emit > k:
                 sel = cp.argsort(-out_bf[:n_emit])[:k]
             cols = {
-                "i": ibank[out_i[sel]], "e": out_e[sel].astype(cp.int64), "o": out_o[sel],
-                "lnl_marginalized": out_lnl[sel], "ln_posterior": out_post[sel],
-                "bestfit_lnlike": out_bf[sel], "d_h_1Mpc": out_dh[sel], "h_h_1Mpc": out_hh[sel],
+                "i": ibank[out_i[sel]],
+                "e": out_e[sel].astype(cp.int64),
+                "o": out_o[sel],
+                "lnl_marginalized": out_lnl[sel],
+                "ln_posterior": out_post[sel],
+                "bestfit_lnlike": out_bf[sel],
+                "d_h_1Mpc": out_dh[sel],
+                "h_h_1Mpc": out_hh[sel],
             }
         t0 = self._tick("select", t0)
         if return_device:
             return cols, n_disc, lse_disc, lsse_disc, n_dist_marg
         import pandas as pd
-        df = pd.DataFrame({c: (v.get().astype(np.int64) if c in ("i", "e", "o")
-                               else v.get().astype(np.float64)) for c, v in cols.items()})
+
+        df = pd.DataFrame(
+            {
+                c: (
+                    v.get().astype(np.int64)
+                    if c in ("i", "e", "o")
+                    else v.get().astype(np.float64)
+                )
+                for c, v in cols.items()
+            }
+        )
         cached_dt_slice = {int(idx): float(self.dt_linfree[idx]) for idx in i_block}
         self._tick("to_host", t0)
         return df, n_disc, lse_disc, lsse_disc, cached_dt_slice, n_dist_marg

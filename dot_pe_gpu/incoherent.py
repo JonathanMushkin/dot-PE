@@ -1,27 +1,36 @@
 """Incoherent (single-detector) stage of dot-PE on the GPU.
 
-Device counterpart of ``dot_pe.inference.run_for_single_detector`` over all detectors, plus the
-linear-free time shift of ``IntrinsicSampleProcessor.get_relative_linfree_dt_from_waveform``:
+Device counterpart of ``dot_pe.inference.run_for_single_detector`` over all detectors,
+plus the linear-free time shift of
+``IntrinsicSampleProcessor.get_relative_linfree_dt_from_waveform``:
 
-1. h = amp exp(i phase); the time shift dt_i is the slope of a weighted linear fit of the
-   unwrapped phase of h(2, 2, +) / h_ref against frequency, dt = -slope / (2 pi), with numpy
-   ``Polynomial.fit`` weights w = polyfit_weights sqrt(|ratio|) (least squares in w * residual);
-   the phase gets + 2 pi dt f.
-2. Per detector: <d|h> on a grid of n_t arrival times (above the detector), and <h|h> per
-   polarization pair, on the phase grid, all in float64; per (phase, time) the 2x2 polarization solve
-   r = <h|h>^-1 <d|h>, lnl = r . <d|h> / 2, masked where det <h|h> <= 0 or |r| > 1
-   (best-fit distance below 1 Mpc); the template's lnlike is the maximum over (phase, time).
+1. h = amp exp(i phase); the time shift dt_i is the slope of a weighted linear fit of
+   the unwrapped phase of h(2, 2, +) / h_ref against frequency, dt = -slope / (2 pi),
+   with numpy ``Polynomial.fit`` weights w = polyfit_weights sqrt(|ratio|) (least
+   squares in w * residual); the phase gets + 2 pi dt f.
+2. Per detector: <d|h> on a grid of n_t arrival times (above the detector), and <h|h>
+   per polarization pair, on the phase grid, all in float64; per (phase, time) the 2x2
+   polarization solve r = <h|h>^-1 <d|h>, lnl = r . <d|h> / 2, masked where
+   det <h|h> <= 0 or |r| > 1 (best-fit distance below 1 Mpc); the template's lnlike is
+   the maximum over (phase, time).
 
-The CPU setup objects (one ``SingleDetectorProcessor`` per detector, built once) supply the
-relative-binning weights; nothing per template runs on the CPU.
+The CPU setup objects (one ``SingleDetectorProcessor`` per detector, built once) supply
+the relative-binning weights; nothing per template runs on the CPU.
 """
 
 from __future__ import annotations
 
 import itertools
+from typing import TYPE_CHECKING
 
 import numpy as np
 
+if TYPE_CHECKING:
+    import cupy as cp
+    from dot_pe.single_detector import SingleDetectorProcessor
+
+
+# ── CUDA kernel ───────────────────────────────────────────────────────────
 _KERNEL_SRC = r"""
 #define NM 4
 #define NMM 10
@@ -82,10 +91,42 @@ extern "C" __global__ void k_single_det(
 """
 
 
-def linfree_dt(xp, h2plus, h2plus0, polyfit_w, fbin):
-    """Time shift [s] per template: -slope / (2 pi) of numpy ``Polynomial.fit(fbin, dphase, 1, w)``,
-    with dphase the unwrapped phase of h2plus / h2plus0 and w = polyfit_w sqrt(|ratio|).
-    ``fit`` minimizes sum (w residual)^2, hence the weights w^2 below. xp: numpy or cupy."""
+# ── linear-free time shift and detector time grid ─────────────────────────
+
+
+def linfree_dt(
+    xp,
+    h2plus: np.ndarray,
+    h2plus0: np.ndarray,
+    polyfit_w: np.ndarray,
+    fbin: np.ndarray,
+) -> np.ndarray:
+    """
+    Linear-free time shift per template, as
+    ``IntrinsicSampleProcessor.get_relative_linfree_dt_from_waveform``.
+
+    The time shift is -slope / (2 pi) of numpy ``Polynomial.fit(fbin, dphase, 1, w)``,
+    with dphase the unwrapped phase of h2plus / h2plus0 and
+    w = polyfit_w sqrt(|ratio|). ``fit`` minimizes sum (w residual)^2, hence the
+    weights w^2 below.
+
+    Parameters
+    ----------
+    xp
+        Array module, ``numpy`` or ``cupy``.
+    h2plus
+        (i, b) complex: the templates' (2, 2) mode, plus polarization.
+    h2plus0
+        (b,) complex: the same for the reference waveform.
+    polyfit_w
+        (b,) fit weights of the likelihood (``_polyfit_weights``).
+    fbin
+        (b,) frequencies [Hz].
+
+    Returns
+    -------
+    (i,) time shifts [s].
+    """
     ratio = h2plus / h2plus0[None]
     dphase = xp.unwrap(xp.angle(ratio), axis=-1)
     w2 = (polyfit_w[None] * xp.sqrt(xp.abs(ratio))) ** 2
@@ -93,41 +134,90 @@ def linfree_dt(xp, h2plus, h2plus0, polyfit_w, fbin):
     sw = w2.sum(axis=1, keepdims=True)
     xm = (w2 * x).sum(axis=1, keepdims=True) / sw
     ym = (w2 * dphase).sum(axis=1, keepdims=True) / sw
-    slope = (w2 * (x - xm) * (dphase - ym)).sum(axis=1) / (w2 * (x - xm) ** 2).sum(axis=1)
+    slope = (w2 * (x - xm) * (dphase - ym)).sum(axis=1) / (w2 * (x - xm) ** 2).sum(
+        axis=1
+    )
     return -slope / (2 * np.pi)
 
 
-def single_detector_timeshifts(sdp, par_dic_0, n_t):
-    """timeshifts_dbt of ``run_for_single_detector`` (sky position above the detector)."""
+def single_detector_timeshifts(
+    sdp: SingleDetectorProcessor, par_dic_0: dict, n_t: int
+) -> np.ndarray:
+    """
+    Time-shift phasors of ``run_for_single_detector`` (sky position above the
+    detector).
+
+    Parameters
+    ----------
+    sdp
+        Single-detector processor of one detector.
+    par_dic_0
+        Reference parameters.
+    n_t
+        Number of arrival times on the grid, spaced by the data's time step.
+
+    Returns
+    -------
+    timeshifts_dbt, (1, b, t) complex128: exp(-2 pi i f t).
+    """
     from cogwheel import skyloc_angles
     from cogwheel.gw_utils import DETECTORS, get_geocenter_delays
+
     det_name = sdp.likelihood.event_data.detector_names[0]
     tgps = sdp.likelihood.event_data.tgps
-    lat, lon = skyloc_angles.cart3d_to_latlon(skyloc_angles.normalize(DETECTORS[det_name].location))
-    par_dic = sdp.transform_par_dic_by_sky_poisition(det_name, par_dic_0, lon, lat, tgps)
+    lat, lon = skyloc_angles.cart3d_to_latlon(
+        skyloc_angles.normalize(DETECTORS[det_name].location)
+    )
+    par_dic = sdp.transform_par_dic_by_sky_poisition(
+        det_name, par_dic_0, lon, lat, tgps
+    )
     delay = get_geocenter_delays(det_name, par_dic["lat"], par_dic["lon"])[0]
     tcoarse = sdp.likelihood.event_data.tcoarse
     t_grid = (np.arange(n_t) - n_t // 2) * (sdp.likelihood.event_data.times[1])
     t_grid += par_dic["t_geocenter"] + tcoarse + delay
-    return np.exp(-2j * np.pi * t_grid[None, None, :] * sdp.likelihood.fbin[None, :, None])
+    return np.exp(
+        -2j * np.pi * t_grid[None, None, :] * sdp.likelihood.fbin[None, :, None]
+    )
+
+
+# ── device stage ──────────────────────────────────────────────────────────
 
 
 class IncoherentGPU:
-    """Per-detector device constants; ``run_batch`` scores a batch of templates on all detectors.
+    """
+    Per-detector device constants of the incoherent stage; ``run_batch`` scores a
+    batch of templates on all detectors.
 
     Parameters
     ----------
-    sdps : list of ``SingleDetectorProcessor``, one per detector, in the event's detector order
+    sdps
+        One ``SingleDetectorProcessor`` per detector, in the event's detector order
         (``dot_pe.inference._create_single_detector_processor``).
-    par_dic_0, n_t, n_phi, m_arr : as in ``run_for_single_detector``.
-    dt_likelihood : likelihood whose ``_h2plus0_fbin`` and ``_polyfit_weights`` define the
-        linear-free time shift (default: the first detector's, as the CPU incoherent stage).
+    par_dic_0
+        Reference parameters.
+    n_t, n_phi
+        Sizes of the time and phase grids, as in ``run_for_single_detector``.
+    m_arr
+        Harmonic modes of the bank (4 modes).
+    dt_likelihood
+        Likelihood whose ``_h2plus0_fbin`` and ``_polyfit_weights`` define the
+        linear-free time shift (default: the first detector's, as the CPU incoherent
+        stage).
     """
 
     THREADS = 256
 
-    def __init__(self, sdps, par_dic_0, n_t, n_phi, m_arr, dt_likelihood=None):
+    def __init__(
+        self,
+        sdps: list[SingleDetectorProcessor],
+        par_dic_0: dict,
+        n_t: int,
+        n_phi: int,
+        m_arr: np.ndarray,
+        dt_likelihood=None,
+    ):
         import cupy as cp
+
         self.cp = cp
         self.m_arr = np.asarray(m_arr)
         if len(self.m_arr) != 4:
@@ -140,80 +230,194 @@ class IncoherentGPU:
         self.polyfit_w = cp.asarray(np.asarray(lk._polyfit_weights, float))
         self.m2 = list(self.m_arr).index(2)
         self.m_inds, self.mprime_inds = map(
-            list, zip(*itertools.combinations_with_replacement(range(4), 2)))
+            list, zip(*itertools.combinations_with_replacement(range(4), 2))
+        )
         phi = np.linspace(0, 2 * np.pi, self.n_phi, endpoint=False)
-        self.dph = cp.asarray(np.exp(-1j * np.outer(self.m_arr, phi)))                      # complex128
-        self.hph = cp.asarray(np.exp(1j * np.outer(self.m_arr[self.m_inds] - self.m_arr[self.mprime_inds],
-                                                   phi)).astype(np.complex128))
+        # complex128 phasors of <d|h> (m, o) and <h|h> (M, o)
+        self.dph = cp.asarray(np.exp(-1j * np.outer(self.m_arr, phi)))
+        self.hph = cp.asarray(
+            np.exp(
+                1j
+                * np.outer(self.m_arr[self.m_inds] - self.m_arr[self.mprime_inds], phi)
+            ).astype(np.complex128)
+        )
         self.dets = []
         for sdp in sdps:
             drift_inv2 = float(sdp.likelihood.asd_drift[0]) ** -2
-            ts = single_detector_timeshifts(sdp, par_dic_0, self.n_t)[0]           # (b, t)
-            self.dets.append({
-                "dh_w": cp.asarray(np.asarray(sdp.dh_weights_dmpb[0]) * drift_inv2),   # (m, p, b) c128
-                "hh_w": cp.asarray(np.asarray(sdp.hh_weights_dmppb[0]) * drift_inv2),  # (M, p, P, b)
-                "tsc": cp.asarray(np.conj(ts)),                                        # (b, t) c128
-            })
-        self.kernel = cp.RawModule(code=_KERNEL_SRC, options=("--use_fast_math",)).get_function("k_single_det")
+            ts = single_detector_timeshifts(sdp, par_dic_0, self.n_t)[0]  # (b, t)
+            self.dets.append(
+                {
+                    # (m, p, b) complex128
+                    "dh_w": cp.asarray(np.asarray(sdp.dh_weights_dmpb[0]) * drift_inv2),
+                    # (M, p, P, b) complex128
+                    "hh_w": cp.asarray(
+                        np.asarray(sdp.hh_weights_dmppb[0]) * drift_inv2
+                    ),
+                    # (b, t) complex128
+                    "tsc": cp.asarray(np.conj(ts)),
+                }
+            )
+        self.kernel = cp.RawModule(
+            code=_KERNEL_SRC, options=("--use_fast_math",)
+        ).get_function("k_single_det")
 
-    def linfree_dt(self, h):
-        """dt_i [s] of the linear-free time shift, from raw h (i, m, p, b) complex128."""
-        return linfree_dt(self.cp, h[:, self.m2, 0], self.h2plus0, self.polyfit_w, self.fbin)
+    def linfree_dt(self, h: cp.ndarray) -> cp.ndarray:
+        """
+        Linear-free time shift of each template (``linfree_dt``).
 
-    def run_batch(self, amp, phase, dt=None, return_raw=False):
-        """lnlike_di (d, i) on the host, dt_i (device), and h (i, m, p, b): complex64 with dt
-        applied, or (``return_raw``) complex128 without it."""
+        Parameters
+        ----------
+        h
+            (i, m, p, b) complex128 raw waveforms, without time shift.
+
+        Returns
+        -------
+        (i,) time shifts [s], device.
+        """
+        return linfree_dt(
+            self.cp, h[:, self.m2, 0], self.h2plus0, self.polyfit_w, self.fbin
+        )
+
+    def run_batch(
+        self,
+        amp: np.ndarray,
+        phase: np.ndarray,
+        dt: np.ndarray | None = None,
+        return_raw: bool = False,
+    ) -> tuple[np.ndarray, cp.ndarray, cp.ndarray]:
+        """
+        Incoherent log-likelihood of a batch of templates on every detector.
+
+        Parameters
+        ----------
+        amp, phase
+            (i, m, p, b) float64 amplitudes and phases, host or device.
+        dt
+            (i,) time shifts [s] to apply (default: fitted, ``linfree_dt``).
+        return_raw
+            Return the waveforms without the time shift, in complex128.
+
+        Returns
+        -------
+        lnlike_di
+            (d, i) host float64: maximum over (phase, time) per detector.
+        dt
+            (i,) device time shifts [s].
+        h
+            (i, m, p, b) device waveforms: complex64 with dt applied, or (with
+            ``return_raw``) complex128 without it.
+        """
         cp = self.cp
         h = cp.asarray(amp) * cp.exp(1j * cp.asarray(phase))
-        h_raw = h if return_raw else None  # complex128; the caller scales before any cast
+        h_raw = (
+            h if return_raw else None
+        )  # complex128; the caller scales before any cast
         if dt is None:
             dt = self.linfree_dt(h)
         else:
             dt = cp.asarray(dt)
-        h = h * cp.exp(2j * np.pi * dt[:, None, None, None] * self.fbin[None, None, None, :])
+        h = h * cp.exp(
+            2j * np.pi * dt[:, None, None, None] * self.fbin[None, None, None, :]
+        )
         n_i = h.shape[0]
         hc = cp.conj(h)
         out = np.empty((len(self.dets), n_i))
         res = cp.empty(n_i * self.n_phi, cp.float32)
         grid = ((n_i * self.n_phi + self.THREADS - 1) // self.THREADS,)
         for d, det in enumerate(self.dets):
-            x = (det["dh_w"][None] * hc).reshape(n_i * 8, -1)                             # (i m p, b) c128
-            dh = cp.ascontiguousarray(cp.matmul(x, det["tsc"]))                           # (i m p, t)
-            hh = cp.einsum("MpPb, iMpb, iMPb -> iMpP", det["hh_w"], h[:, self.m_inds],
-                           hc[:, self.mprime_inds])                                       # complex128
+            x = (det["dh_w"][None] * hc).reshape(n_i * 8, -1)  # (i m p, b) complex128
+            dh = cp.ascontiguousarray(cp.matmul(x, det["tsc"]))  # (i m p, t)
+            hh = cp.einsum(
+                "MpPb, iMpb, iMPb -> iMpP",
+                det["hh_w"],
+                h[:, self.m_inds],
+                hc[:, self.mprime_inds],
+            )  # complex128
             hh = cp.ascontiguousarray(hh)
-            self.kernel(grid, (self.THREADS,), (dh, hh, self.dph, self.hph, np.int32(n_i),
-                                                np.int32(self.n_phi), np.int32(self.n_t), res))
+            self.kernel(
+                grid,
+                (self.THREADS,),
+                (
+                    dh,
+                    hh,
+                    self.dph,
+                    self.hph,
+                    np.int32(n_i),
+                    np.int32(self.n_phi),
+                    np.int32(self.n_t),
+                    res,
+                ),
+            )
             out[d] = res.reshape(n_i, self.n_phi).max(axis=1).get()
         return out, dt, (h_raw if return_raw else h.astype(cp.complex64))
 
 
-def single_det_lnlike_numpy(dh_w, hh_w, h, tsc, n_phi, m_arr, dtype=np.float64):
-    """Numpy mirror of ``k_single_det`` + the max over phase, for CPU tests.
+# ── numpy mirror (CPU tests) ──────────────────────────────────────────────
 
-    dh_w (m, p, b) and hh_w (M, p, P, b): weights with the ASD drift applied; h (i, m, p, b)
-    complex128 with dt applied; tsc (b, t) = conj(timeshifts). The device computes in float64
-    (the default here). ``dtype=np.float32`` casts <d|h> to complex64 as an earlier device version
-    did, to show the precision loss on nearly degenerate polarizations; <h|h>, its inverse and the
-    quadratic form are float64 in both.
+
+def single_det_lnlike_numpy(
+    dh_w: np.ndarray,
+    hh_w: np.ndarray,
+    h: np.ndarray,
+    tsc: np.ndarray,
+    n_phi: int,
+    m_arr: np.ndarray,
+    dtype=np.float64,
+) -> np.ndarray:
+    """
+    Numpy mirror of ``k_single_det`` and the maximum over phase, for CPU tests.
+
+    Parameters
+    ----------
+    dh_w, hh_w
+        (m, p, b) and (M, p, P, b) relative-binning weights with the ASD drift
+        applied.
+    h
+        (i, m, p, b) complex128 waveforms with the time shift applied.
+    tsc
+        (b, t) conjugate time-shift phasors.
+    n_phi
+        Size of the phase grid.
+    m_arr
+        Harmonic modes.
+    dtype
+        ``np.float64`` (the device's precision, default) or ``np.float32``, which
+        casts <d|h> to complex64 as an earlier device version did, to show the
+        precision loss on nearly degenerate polarizations. <h|h>, its inverse and the
+        quadratic form are float64 in both.
+
+    Returns
+    -------
+    (i,) maximum log-likelihood over (phase, time); -inf where no point is valid.
     """
     m_arr = np.asarray(m_arr)
     ctype = np.complex64 if dtype == np.float32 else np.complex128
-    m_inds, mp_inds = map(list, zip(*itertools.combinations_with_replacement(range(len(m_arr)), 2)))
+    m_inds, mp_inds = map(
+        list, zip(*itertools.combinations_with_replacement(range(len(m_arr)), 2))
+    )
     phi = np.linspace(0, 2 * np.pi, n_phi, endpoint=False)
     dph = np.exp(-1j * np.outer(m_arr, phi)).astype(ctype)
     hph = np.exp(1j * np.outer(m_arr[m_inds] - m_arr[mp_inds], phi))
     n_i = h.shape[0]
     x = (dh_w[None] * np.conj(h)).reshape(n_i * len(m_arr) * 2, -1).astype(ctype)
-    dh = (x @ tsc.astype(ctype)).reshape(n_i, len(m_arr), 2, -1)                    # (i, m, p, t)
-    hh = np.einsum("MpPb, iMpb, iMPb -> iMpP", hh_w, h[:, m_inds], np.conj(h[:, mp_inds]))
-    a = np.einsum("impt, mo -> iotp", dh, dph).real.astype(dtype).astype(float)      # (i, o, t, p)
-    H = np.einsum("iMpP, Mo -> iopP", hh, hph).real                                   # (i, o, p, P)
+    dh = (x @ tsc.astype(ctype)).reshape(n_i, len(m_arr), 2, -1)  # (i, m, p, t)
+    hh = np.einsum(
+        "MpPb, iMpb, iMPb -> iMpP", hh_w, h[:, m_inds], np.conj(h[:, mp_inds])
+    )
+    a = (
+        np.einsum("impt, mo -> iotp", dh, dph).real.astype(dtype).astype(float)
+    )  # (i, o, t, p)
+    H = np.einsum("iMpP, Mo -> iopP", hh, hph).real  # (i, o, p, P)
     det = H[..., 0, 0] * H[..., 1, 1] - H[..., 0, 1] * H[..., 1, 0]
     with np.errstate(divide="ignore", invalid="ignore"):
-        inv = np.stack([np.stack([H[..., 1, 1] / det, -H[..., 0, 1] / det], -1),
-                        np.stack([-H[..., 1, 0] / det, H[..., 0, 0] / det], -1)], -2)
+        inv = np.stack(
+            [
+                np.stack([H[..., 1, 1] / det, -H[..., 0, 1] / det], -1),
+                np.stack([-H[..., 1, 0] / det, H[..., 0, 0] / det], -1),
+            ],
+            -2,
+        )
         r = np.einsum("iopP, iotP -> iotp", inv, a)
         lnl = 0.5 * (r * a).sum(-1)
-    ok = ((r ** 2).sum(-1) <= 1) & (det[..., None] > 0)
+    ok = ((r**2).sum(-1) <= 1) & (det[..., None] > 0)
     return np.where(ok, lnl, -np.inf).max(axis=(1, 2))
