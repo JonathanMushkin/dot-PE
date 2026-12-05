@@ -41,3 +41,4 @@ Request: `o4b-pe-paper/dev/bestfit_offset/HANDOFF_dotpe_reference_time.md`, from
 - the solution reports now say the prediction is disproved for three runs, including GW231102_052214;
 - job ids corrected;
 - figure titles and labels: no longer cut off, before/after stated, legends below the plots. |
+| 2026-12-05 | pull request | Not opened from this session: the `gh` CLI is not installed, and calling the GitHub API with the stored git credentials was refused by the permission system. The description is in `PR_DESCRIPTION.md`, for the user to open the PR from https://github.com/JonathanMushkin/dot-PE/compare/size-limit...fix/rb-reference-time?expand=1 |
