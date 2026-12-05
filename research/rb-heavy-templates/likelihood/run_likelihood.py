@@ -99,10 +99,10 @@ def time_limit(seconds: int):
 
 
 @contextlib.contextmanager
-def xode_tolerance(tol: float):
-    """Set XODE's tolerance for the block, then restore the value dot-PE runs with."""
+def xode_tolerance(atol: float, rtol: float | None = None):
+    """Set XODE's tolerances for the block, then restore the values dot-PE runs with."""
     saved = (xode.CONFIG["atol"], xode.CONFIG["rtol"])
-    xode.CONFIG["atol"] = xode.CONFIG["rtol"] = tol
+    xode.CONFIG["atol"], xode.CONFIG["rtol"] = atol, atol if rtol is None else rtol
     try:
         yield
     finally:
@@ -149,7 +149,7 @@ def evaluate(bank_cfg: dict, intr: dict, seed: int, signal_kind: str) -> dict:
                 ed.frequencies[ed.fslice], dict(par))
     elif template_calls:
         from_bin = ed.frequencies >= fbin[0]
-        with xode_tolerance(template_calls[0]["atol"]):
+        with xode_tolerance(template_calls[0]["atol"], template_calls[0]["rtol"]):
             h1[:, from_bin] = wfg_signal.get_strain_at_detectors(
                 ed.frequencies[from_bin], dict(par))
         in_data = np.zeros(len(ed.frequencies), bool)
