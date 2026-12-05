@@ -167,3 +167,10 @@ record the timings of `../xode-cost/`.
   where a direct check (job 163835) gives a relative difference of about 5e-5: XODE returns
   single-precision values, and the squared differences underflowed. The script now casts to
   double precision before any arithmetic.
+- 2026-12-05 22:39 (results exist for five banks; the measure, templates and settings are
+  unchanged): jobs for bank_58, low_q_bank_57 and very_low_q_bank_57 stalled for about 55 min
+  on single templates, after seconds per template before. XODE repeats its integration with
+  tolerance × 0.3 while its output is not finite (`waveLib.py`, `while not all_finite`), which
+  can run without end. Each XODE call is now cut at 300 s and recorded as a failure
+  ("timeout") for that setting. The three jobs were stopped and resumed from the stalled
+  template (`--first`); results already written are kept.

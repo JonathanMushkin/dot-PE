@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import signal
 import socket
 import subprocess
 import time
@@ -40,6 +41,7 @@ STARTS = (15.0, 20.0)
 F_MAX = 1600.0
 DURATION = 120.0
 BAND = (20.0, 1600.0)
+CALL_LIMIT_S = 300  # a call past this is recorded as a failure ("timeout")
 
 
 # ── Waveforms ──
@@ -56,12 +58,26 @@ def xode_call(f: np.ndarray, par: dict, modes: list, tol: float) -> np.ndarray:
     return np.sum(modes_pf, axis=0)
 
 
+class CallTimeout(Exception):
+    """An XODE call exceeded `CALL_LIMIT_S`."""
+
+
+def _on_alarm(signum, frame):
+    raise CallTimeout(f"call exceeded {CALL_LIMIT_S} s")
+
+
 def safe_call(f: np.ndarray, par: dict, modes: list, tol: float):
-    """`xode_call`, returning (waveform, None) or (None, error text)."""
+    """`xode_call`, returning (waveform, None) or (None, error text). XODE retries with a
+    smaller tolerance while its output is not finite (`waveLib.py`, `while not
+    all_finite`), which can run without end; calls are cut at `CALL_LIMIT_S`."""
+    signal.signal(signal.SIGALRM, _on_alarm)
+    signal.alarm(CALL_LIMIT_S)
     try:
         h = xode_call(f, par, modes, tol)
     except Exception as exc:  # noqa: BLE001 - every failure is recorded
         return None, repr(exc)
+    finally:
+        signal.alarm(0)
     if not np.all(np.isfinite(h)):
         return None, "non-finite values"
     return h, None
