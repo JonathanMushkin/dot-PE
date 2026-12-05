@@ -23,3 +23,4 @@ Request: `o4b-pe-paper/dev/bestfit_offset/HANDOFF_dotpe_reference_time.md`, from
 | 2026-12-05 | decision: E4 keeps two questions | The request states acceptance tests 2 and 3 as one step, and they share code and setup, so one design and one report with separate headings. |
 | 2026-12-05 | decision: E4 control recycles extrinsic samples only | Protocol "Data and compute" says reruns recycle both the incoherent stage and the extrinsic samples. The fix changes the incoherent stage (E2), so only the extrinsic samples are recycled. GW240531 is a full rerun, as the request asks. |
 | 2026-12-05 | E3, E4 designs approved | Second review pass (on ca29314): all 9 findings resolved, approve. Two minor text fixes applied (prior-edge position on the E3 axis; the E4 compare command with `--ess 339`). |
+| 2026-12-05 03:27 | E2 problem jobs | 143481–143495, base commit. 15 outputs, 842 pairs. Checks: replica 2.2e-10 nat, bank vs fresh 8.4e-14. |
