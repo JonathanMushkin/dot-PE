@@ -54,8 +54,6 @@ def main_job(dotpe: Path, out: Path) -> int:
         lk = read_json(rd / "Posterior.json").likelihood
         ed, par0 = lk.event_data, lk.par_dic_0
         dets = list(ed.detector_names)
-        tau_ref = np.ravel(gw_utils.time_delay_from_geocenter(
-            tuple(dets), par0["ra"], par0["dec"], ed.tgps)) + par0["t_geocenter"]  # fmt: skip
         s = pd.read_feather(rd / "samples.feather")
         ext = pd.read_feather(rd / "extrinsic_samples.feather")
         row = s.loc[int(s["bestfit_lnlike"].idxmax())]
@@ -68,6 +66,8 @@ def main_job(dotpe: Path, out: Path) -> int:
             bf / "intrinsic_sample_bank.feather", bf / "waveforms", int(kw["n_phi"]),
             np.array(cfg["m_arr"]), lf, size_limit=int(kw["size_limit"]))  # fmt: skip
         i, e, o = int(row["i"]), int(row["e"]), int(row["o"])
+        # the fix's own reference arrival times (par_dic_0 | _ref_dic)
+        tau_ref = clp.intrinsic_sample_processor.get_reference_arrival_times()
         amp, ph = clp.intrinsic_sample_processor.load_amp_and_phase(
             clp.waveform_dir, np.array([i]))  # fmt: skip
         x0 = ext.iloc[[e]].copy()
@@ -101,6 +101,7 @@ def main_job(dotpe: Path, out: Path) -> int:
             c = {"t_shift_ms": 1e3 * float(t_shift),
                  "arrival_ref_det_ms": 1e3 * float(tau_e[ref_index]),
                  "residual_offset_ms": 1e3 * float(np.max(np.abs(tau_e - tau_ref))),
+                 "arrival_minus_ref_ms": 1e3 * float(tau_e[ref_index] - tau_ref[ref_index]),
                  "dotpe_lnl": dh_c / d - hh_c / (2 * d * d),
                  "exact_lnl": dh_x / d - hh_x / (2 * d * d)}  # fmt: skip
             c["delta"] = c["dotpe_lnl"] - c["exact_lnl"]

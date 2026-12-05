@@ -151,7 +151,9 @@ def main_job(dotpe: Path, event: str, rows_dir: Path, out: Path) -> int:
             t_grid += pd_sky["t_geocenter"] + ed1.tcoarse + delay
 
             # binned inner products -> replica check
-            ts_bt = np.exp(-2j * np.pi * fbin[:, None] * t_grid[None, :])
+            # the likelihood's fbin: cogwheel snaps the bank's fbin to the FFT grid
+            fbin_lk = np.asarray(lk1.fbin)
+            ts_bt = np.exp(-2j * np.pi * fbin_lk[:, None] * t_grid[None, :])
             dh_b = np.einsum("mpb,impb,bt->impt", sdp.dh_weights_dmpb[0], h_impb.conj(),
                              ts_bt.conj()) * drift2  # fmt: skip
             hh_b = np.einsum("MpPb,iMpb,iMPb->iMpP", sdp.hh_weights_dmppb[0],
@@ -169,10 +171,13 @@ def main_job(dotpe: Path, event: str, rows_dir: Path, out: Path) -> int:
                 par = (config.DEFAULT_PARAMS_DICT | bank.iloc[i].to_dict()
                        | {"f_ref": cfg["f_ref"]})  # fmt: skip
                 dt = isp.cached_dt_linfree_relative[i]
-                h_mpf = (isp.get_hplus_hcross_0(par, f=ed1.frequencies, force_fslice=True)
-                         * np.exp(2j * np.pi * ed1.frequencies * (ed1.tcoarse + dt)))[..., fs]  # fmt: skip
-                h_mpb = (isp.get_hplus_hcross_0(par, f=fbin)
-                         * np.exp(2j * np.pi * fbin * (ed1.tcoarse + dt)))  # fmt: skip
+                # the bank's waveform call (waveform_banks.get_waveform), with the
+                # linear-free shift applied as load_amp_and_phase applies it
+                wfg = lk1.waveform_generator
+                h_mpf = (wfg.get_hplus_hcross(f, par, by_m=True)
+                         * np.exp(2j * np.pi * f * dt))  # fmt: skip
+                h_mpb = (wfg.get_hplus_hcross(fbin, par, by_m=True)
+                         * np.exp(2j * np.pi * fbin_lk * dt))  # fmt: skip
                 bank_vs_fresh = float(np.max(np.abs(h_mpb - h_impb[k]))
                                       / np.max(np.abs(h_impb[k])))  # fmt: skip
                 dh_x = (4 * ed1.df * drift2) * np.einsum(

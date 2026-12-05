@@ -161,9 +161,6 @@ def main() -> int:
                 "n": len(diffs),
                 "max_abs_diff_lnl": max(diffs) if diffs else None,
             }
-        json.dump(
-            rows, open(a.figdir / f"e1_{t}_rows.json", "w"), indent=0, default=str
-        )
     if a.e2:
         vals = load_e2(a.e2)
         t = a.tag

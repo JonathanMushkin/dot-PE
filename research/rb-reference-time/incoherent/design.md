@@ -67,10 +67,10 @@ response-over-distance vector r of
 The same maximization on the same t and o grids, with exact inner products in place of the binned
 ones.
 
-1. The template on the FFT grid: `IntrinsicSampleProcessor.get_hplus_hcross_0` at the bank row's
-   parameters, completed as the bank completes them (`config.DEFAULT_PARAMS_DICT`, with `f_ref`
-   from `bank_config.json`; `waveform_banks.py`), with `force_fslice=True`.
-   - The `tcoarse` factor is removed.
+1. The template on the FFT grid (`fslice`): the bank's own waveform call,
+   `WaveformGenerator.get_hplus_hcross(f, par, by_m=True)` (`waveform_banks.get_waveform`), at
+   the bank row's parameters completed as the bank completes them (`config.DEFAULT_PARAMS_DICT`,
+   with `f_ref` from `bank_config.json`). It carries no `tcoarse` factor.
    - The template's linear-free time shift dt_i is applied as `exp(2πi f dt_i)`, as the bank
      convention requires (`load_amp_and_phase`). dt_i comes from the same single-detector
      processor's `cached_dt_linfree_relative`.
@@ -82,6 +82,8 @@ ones.
      phasor, as in dot-PE;
    - (h_mp|h_m'p') = 4 df Σ_f h_mp conj(h_m'p') |wht_filter|² / asd_drift², with the off-diagonal
      mode pairs counted twice.
+   The binned replica uses the likelihood's `fbin` (`LinearFree.fbin`), which cogwheel snaps to
+   the FFT grid, not the bank config's list.
 3. These go through the remaining steps of `get_response_over_distance_and_lnlike`: the phasors
    from `single_detector._get_phasors`, the 2×2 solve, and the maximum. These steps are copied into
    the script. The copy is checked to reproduce the dot-PE maximum exactly when given the binned

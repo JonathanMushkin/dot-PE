@@ -35,6 +35,11 @@ def main() -> int:
     ap.add_argument("--dotpe", type=Path, required=True)
     ap.add_argument("--event", required=True, choices=sorted(RUNS))
     ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument(
+        "--extrinsic-from-production",
+        action="store_true",
+        help="pass production's extrinsic_samples.feather (E4 control)",
+    )
     a = ap.parse_args()
     sys.path.insert(0, str(a.dotpe))
     import dot_pe
@@ -49,6 +54,8 @@ def main() -> int:
     if rundir.exists():
         raise FileExistsError(rundir)
     kw |= {"rundir": str(rundir), "n_workers": 7, "profile": True}
+    if a.extrinsic_from_production:
+        kw["extrinsic_samples"] = str(prod / "extrinsic_samples.feather")
     accepted = set(inspect.signature(mp_inference.run).parameters)
     dropped = {k: kw.pop(k) for k in list(kw) if k not in accepted}
     info = {"event": a.event, "production": str(prod), "dotpe": str(a.dotpe),

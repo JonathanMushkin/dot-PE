@@ -1,87 +1,113 @@
-# E4 design: full reruns with the fix
+# E4 design: reruns with the fix
 
 Class: measurement of the fix's effect on two production runs, on the fix commit. Request: the
-handoff's acceptance tests 2 and 3.
+handoff's acceptance tests 2 and 3. They are two yes/no questions. Both are kept in one design and
+one report, under separate headings, because the request states them as one acceptance step and
+they share the code and the setup (decision row in `../progress.md`).
 
-The production runs serve as the base-commit runs. They were made with 4516a13, whose
-`get_summary` is identical to that of the base commit 2032732 (see `../progress.md`, row
-"branch").
+The production runs serve as the runs before the fix:
+- GW240531_040326 `run_2` was made with dot-PE 6f6739f (its `timing.json`; adopted from
+  `seed_experiment/GW240531_040326/seed_240531040328_drop15/run_0`);
+- GW240507_041632 `run_6` with 4516a13.
+
+`get_summary` is the same in both and in the base commit 2032732.
 
 ## Questions
 
-1. GW240531_040326 `run_2`, the affected run: is the rerun's largest `bestfit_lnlike` within 1 nat
-   of cogwheel's largest `lnl`, 47.5? Production's is 40.1.
-2. GW240507_041632 `run_6`, the control: is each of the five posterior marginals of the rerun
-   within sampling noise of production?
+1. GW240531_040326, the affected run: does the rerun's largest `bestfit_lnlike` reach the exact
+   best fit of production's best row?
+2. GW240507_041632, the control: are the rerun's five posterior marginals within sampling noise
+   of production's?
 
-Each is a yes/no answer, and the two are reported in the same report under separate headings.
-Δ ln Z and the marginal shifts are also stated for GW240531, against production and against
-cogwheel, as the request asks, without a threshold.
+## Prediction (from the request) and accept numbers, fixed before submission
 
-## Prediction (from the request)
+1. GW240531, "best fit near cogwheel's". Accept if the rerun's max `bestfit_lnlike` ≥ 45.1 nat.
+   - 45.58 nat is the exact distance-maximized log-likelihood, (d|h)² / (2 (h|h)) on the FFT
+     grid, of production's largest-`bestfit_lnlike` row (E1 output,
+     `rows_GW240531_040326.json`, code-independent).
+   - 0.5 nat is E1's per-row tolerance.
+   - cogwheel's largest `lnl` (47.54 nat) is reported alongside, without a threshold. cogwheel
+     is not limited to the bank's templates, and its `lnl` is at the sampled distance, not
+     maximized over distance.
+2. GW240507, "posterior unchanged within sampling noise". Accept if, for each marginal, the JS
+   divergence between rerun and production is at most 2 × floor_ess. floor_ess is the median JS
+   between 20 pairs of independent draws of n_ess rows from production's `samples.feather`, with
+   n_ess = min(`n_effective_i`, `n_effective_e`) of production (339 for this run).
 
-1. GW240531: "best fit near cogwheel's".
-2. GW240507: "posterior unchanged within sampling noise". The loss there was 0.4 to 1.9 nat in
-   the request's rows.
+## What is swept and what is held fixed
 
-Accept and reject numbers, fixed before submission:
-
-1. GW240531: accept if max `bestfit_lnlike` ≥ 46.5.
-2. GW240507: accept if every marginal's Jensen–Shannon divergence against production is at most
-   max(0.02 bits, 2 × the bootstrap floor). This is the regime-1 rule of
-   `research/acceptance/compare.py`, copied into `compare_runs.py`.
+- Swept: the dot-PE code, production's commit against the fix commit.
+- Held fixed, both runs: `run_kwargs.json` (banks, event data, n_ext, n_phi, n_t, block sizes,
+  seed, `max_incoherent_lnlike_drop`, `size_limit`), `n_workers` = 7 and `profile` = True (as
+  production's `timing.json`).
+- GW240531: a full rerun, as the request asks. The incoherent selection and the extrinsic draw
+  are redone with the production seed.
+- GW240507: production's `extrinsic_samples.feather` is passed (`extrinsic_samples=`), so that
+  the extrinsic draw is not a source of difference. The incoherent stage is redone, because the
+  fix changes it (E2). This departs from protocol "Data and compute" (recycle both the incoherent
+  stage and the extrinsic samples), as the decision row in `../progress.md` records.
 
 ## Runs
 
-The production `run_kwargs.json` is copied, with three changes:
+The production `run_kwargs.json` is copied, with these changes:
 1. `rundir` is a new folder under `artifacts/research/rb-reference-time/reruns/`;
 2. `event_dir` is removed;
-3. the dot-PE code is the fix commit, through `--dotpe`.
+3. "None" strings become None;
+4. for GW240507, `extrinsic_samples` is production's file;
+5. the dot-PE code is the fix commit, through `--dotpe`.
 
-As in production (`o4a_pe_paper.pe_lib.dotpe.run_dotpe`), `n_workers` = 7 and `profile` = True.
-Keys that `mp_inference.run` no longer takes are dropped and listed in `rerun_info.json`, with
-their values. Profile `pe`: 8 cores, 128000 MB, `physics-medium`, `-W` 6 h. Expected wall time
-from production `timing.json`: 1.37 h (GW240531) and 1.87 h (GW240507). Expected peak memory: at
-most production's, within the 128 GB cap.
+Keys that `mp_inference.run` no longer takes (`i_int_start`, `coherent_score_min_n_effective_prior`,
+`n_phi_incoherent`) are dropped. They are listed in `rerun_info.json`; their production values
+equal what the code now fixes internally.
 
-The seed is the production seed. The extrinsic draw depends on the templates that the incoherent
-stage selects, and these can change with the fix, so the rerun is not like-for-like row by row.
+Profile `pe`: 8 cores, 128000 MB, `physics-medium`, `-W` 6 h. Expected wall time from production
+`timing.json`: 1.37 h (GW240531) and 1.87 h (GW240507).
 
 ## Measures
 
 - max `bestfit_lnlike` over `samples.feather`, in nats.
-- ln Z: `summary_results.json` `ln_evidence`, and its difference from production.
+- ln Z, `n_effective_i`, `n_effective_e` from `summary_results.json`, and Δ ln Z = rerun minus
+  production.
 - JS: the Jensen–Shannon divergence, in bits, between two runs' marginal histograms (50 bins over
   the pooled 0.5–99.5 percentile range) of `mchirp`, `lnq`, `chieff`, `d_luminosity` and
-  `costheta_jn`. Its bootstrap floor is the median JS between 20 pairs of bootstrap resamples of
-  the reference run (`compare.py`'s `js_pair`).
-- Wall time (`rerun_info.json`) and peak memory (`bhist -l`), against production (handoff
-  point 4).
+  `costheta_jn`. cogwheel's `samples.feather` has no `costheta_jn`, so there are four against
+  cogwheel.
+- floor_ess: defined under Prediction, item 2.
+- Wall time (`rerun_info.json`) and peak memory (`bhist -l`). Handoff point 4, "no worse": wall
+  time at most 1.2 × production's (node variation), and peak memory within the 128 GB job limit.
+  Production's peak memory was not recorded.
 
 ## Glossary
 
 - `bestfit_lnlike`: a row's log-likelihood maximized over distance (`samples.feather`).
-- cogwheel `lnl`: the log-likelihood column of cogwheel's `samples.feather` for the same event.
-- ln Z: the log-evidence of the run.
-- n_eff: `n_effective_i`, `n_effective_e` of `summary_results.json`, reported alongside ln Z.
+- cogwheel `lnl`: the log-likelihood column of cogwheel's `samples.feather` for the same event
+  (`o4b-pe-paper/artifacts/pe/cogwheel/GW240531_040326/CartesianIntrinsicIASPrior/GW240531_040326/run_1`).
+- ln Z: `ln_evidence`, the log-evidence of the run.
+- `n_effective_i`, `n_effective_e`: the effective numbers of intrinsic and extrinsic samples
+  (`summary_results.json`).
 - marginals: `mchirp` (chirp mass), `lnq` (log mass ratio), `chieff` (effective spin),
   `d_luminosity`, `costheta_jn`.
+- JS, floor_ess: see Measures and Prediction.
 
 ## Figure chain
 
 1. GW240531: where do the rerun's rows sit against production's? Histograms of `bestfit_lnlike`
-   for production and the rerun, with cogwheel's largest `lnl` marked.
+   for production and the rerun, with 45.58 and cogwheel's 47.54 marked.
 2. GW240531: did the posterior move? Marginals of production, the rerun and cogwheel, as one-
    dimensional histograms.
-3. GW240507: are the marginals unchanged? Marginals of production and the rerun, with JS and floor
-   in a table.
+3. GW240507: are the marginals within noise? Marginals of production and the rerun.
+4. Table, both runs: ln Z, n_eff, max `bestfit_lnlike`, JS and floor_ess per marginal, wall time
+   and peak memory, for production, rerun and (GW240531) cogwheel.
 
 ## Confounders and how each is fixed
 
-1. The incoherent selection and the extrinsic draw can change with the fix. This is named, not
-   removed: the request asks for full reruns. The control's sampling-noise rule absorbs draw noise
-   at the bootstrap-floor level.
-2. Code differences other than the fix between 4516a13 and the fix commit: the incoherent-bound
-   mask (`likelihood_calculating.incoherent_bound_mask`, tolerance 20 nat), which drops rows whose
-   best fit exceeds the incoherent bound. It can only remove numerically broken rows. The count
-   of rows it removes is not logged by `mp_inference`, so this is named as a limitation.
+1. GW240531's incoherent selection and extrinsic draw change with the fix. Named, not removed (the
+   request asks for a full rerun). Question 1 compares a maximum, which a different draw can lower.
+   The threshold leaves 0.5 nat for that.
+2. Code changes other than the fix, between production's commits and the fix commit. These are
+   the masks of numerically broken rows: dce2acd and 4516a13 (non-positive (h|h), small best-fit
+   distance) and 2130054 (incoherent bound, tolerance 20 nat). They drop only rows that are
+   numerically broken. `mp_inference` does not log the count. dcf9ed9 (priority row selection)
+   and f83123f (seed pool) change nothing at their defaults. Named as a limitation.
+3. GW240507's incoherent selection changes with the fix. Named. Its effect is part of what the
+   control tests.

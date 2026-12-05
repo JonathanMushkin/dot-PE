@@ -24,7 +24,8 @@ None. The measure is a single quantity read across a range.
 - Swept variable: t_shift, added to the row's t_geocenter. In both routes, both the extrinsic
   sample's `t_geocenter` and the standardized `t_geocenter` move by the same t_shift. The values
   are 41 equally spaced points, chosen so that the arrival time in the prior's reference detector
-  (`ref_det_name`, H) covers [t0_refdet − dt0, t0_refdet + dt0]. That is the run's time prior
+  (`ref_det_name` of `Posterior.json`: H for GW240531 and GW240625, L for GW240615) covers
+  [t0_refdet − dt0, t0_refdet + dt0]. That is the run's time prior
   (`Posterior.json` prior: `t0_refdet`, `dt0` = 0.07 s).
 - Held fixed: the template, the sky position, ψ, φ, the distance, the code (fix commit 3950b09 or
   a later commit with the same `dot_pe`).
@@ -42,15 +43,18 @@ The terms of E1, and in addition:
 
 - t0_refdet, dt0: the centre and half-width of the uniform prior on the arrival time in the
   reference detector (cogwheel `UniformTimePrior`-type prior of `Posterior.json`).
+- arrival time relative to the reference: τ_e,refdet − τ_ref,refdet in ms, for the prior's
+  reference detector; the x axis of both figures.
 - residual offset: max_d |τ_de − τ_ref,d| in ms, the largest distance over detectors between the
-  shifted sample's arrival time and the reference's.
+  shifted sample's arrival time and the reference's (recorded, stated in the table).
 
 ## Figure chain
 
-1. For each run, how does Δ vary across the prior? Δ against the residual offset, one curve per
-   run.
-2. How low is the exact log-likelihood where |Δ| is large? The exact lnL against the residual
-   offset, same curves.
+1. For each run, how does Δ vary across the prior? Δ against the arrival time in the reference
+   detector minus τ_ref of that detector (signed, in ms), one curve per run, with the prior edges
+   ±dt0 marked.
+2. How low is the exact log-likelihood where |Δ| is large? The exact lnL against the same axis,
+   same curves.
 
 The report states |Δ| at the two prior edges for each run, in a table.
 

@@ -5,7 +5,7 @@ The JS divergence and its bootstrap floor are copied from `research/acceptance/c
 (branch gpu-v2): 50 bins over the pooled 0.5-99.5 percentile range, floor = median JS over 20
 bootstrap pairs of the reference run.
 
-Usage: python compare_runs.py REF_RUNDIR OTHER_RUNDIR [--lnl-column lnl] [--json OUT]
+Usage: python compare_runs.py REF_RUNDIR OTHER_RUNDIR [--ess N] [--json OUT]
 """
 
 from __future__ import annotations
@@ -55,6 +55,20 @@ def js_pair(xa, xb) -> tuple[float, float]:
     return js, float(floor)
 
 
+def floor_ess(xa, xb, n_ess: int) -> float:
+    """Median JS [bits] between 20 pairs of independent draws of `n_ess` rows of A, on the
+    same bins as `js_pair(xa, xb)`."""
+    xa, xb = xa[np.isfinite(xa)], xb[np.isfinite(xb)]
+    lo, hi = np.percentile(np.r_[xa, xb], [0.5, 99.5])
+    if not hi > lo:
+        return 0.0
+    e = np.linspace(lo, hi, N_BINS + 1)
+    rng = np.random.default_rng(1)
+    return float(np.median([js_bits(_hist(rng.choice(xa, n_ess), e),
+                                    _hist(rng.choice(xa, n_ess), e))
+                            for _ in range(N_BOOT)]))  # fmt: skip
+
+
 def summary(rd: Path) -> dict:
     f = rd / "summary_results.json"
     return json.loads(f.read_text()) if f.exists() else {}
@@ -65,6 +79,7 @@ def main() -> int:
     ap.add_argument("ref", type=Path)
     ap.add_argument("other", type=Path)
     ap.add_argument("--json", type=Path)
+    ap.add_argument("--ess", type=int, help="n_ess for floor_ess (draws from REF)")
     a = ap.parse_args()
     sa, sb = (pd.read_feather(x / "samples.feather") for x in (a.ref, a.other))
     ra, rb = summary(a.ref), summary(a.other)
@@ -87,7 +102,10 @@ def main() -> int:
         if c in sa and c in sb:
             js, floor = js_pair(sa[c].to_numpy(float), sb[c].to_numpy(float))
             res[f"js_{c}"], res[f"js_floor_{c}"] = js, floor
-            res[f"js_within_noise_{c}"] = bool(js <= max(0.02, 2 * floor))
+            if a.ess:
+                fe = floor_ess(sa[c].to_numpy(float), sb[c].to_numpy(float), a.ess)
+                res[f"js_floor_ess_{c}"] = fe
+                res[f"js_within_2_floor_ess_{c}"] = bool(js <= 2 * fe)
     print(json.dumps(res, indent=1))
     if a.json:
         a.json.write_text(json.dumps(res, indent=1))
