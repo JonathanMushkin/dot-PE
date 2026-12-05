@@ -1,5 +1,12 @@
 # Relative-binning error for heavy templates (open question)
 
+> **Open decision (2026-12-05).** Exploration traced the GW231102_052214 production errors to
+> the precessing-waveform model, not to relative binning: IMRPhenomXODE, called by cogwheel
+> with integration tolerance 1e-3, gives waveforms that depend on the first frequency of the
+> grid (banks: 15 Hz; event data: 20 Hz) and are off by up to 35 % from the 1e-6 waveform for
+> some precessing templates. Rows of `progress.md` from 20:01 on. The next design waits for the
+> user's choice of question.
+
 Opened on 2026-12-05 from the relative-binning reference-time experiments
 (`../rb-reference-time/`). It is not part of that fix, and no design has been approved yet.
 
