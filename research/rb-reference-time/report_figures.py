@@ -52,6 +52,7 @@ def load_e1(d: Path) -> list[dict]:
                     "deficit": r["deficit"],
                     "dotpe_lnl": r["dotpe"]["lnl"],
                     "hh_dotpe": r["dotpe"]["h_h_1Mpc"],
+                    "dh_dotpe": r["dotpe"]["d_h_1Mpc"],
                     "exact_lnl": r["exact"]["lnl"],
                     "template": max(r["template_rel_diff"].values(), default=0.0),
                     "key": (x["event"], r["bank_id"], r["i"], r["e"], r["o"]),
@@ -151,9 +152,11 @@ def main() -> int:
                     key = (ev, str(r["bank_id"]), r["i"], r["e"], r["o"])
                     m = [q for q in rows if q["key"] == key]
                     if m:
-                        diffs.append(
-                            abs(m[0]["dotpe_lnl"] - r["coherent_stage"]["lnl"])
-                        )
+                        # at three_routes' own distance: (i, e, o) can repeat in
+                        # samples.feather with different drawn distances
+                        d = r["d_luminosity"]
+                        lnl = m[0]["dh_dotpe"] / d - m[0]["hh_dotpe"] / (2 * d * d)
+                        diffs.append(abs(lnl - r["coherent_stage"]["lnl"]))
             numbers["e1"]["three_routes_check"] = {
                 "n": len(diffs),
                 "max_abs_diff_lnl": max(diffs) if diffs else None,
