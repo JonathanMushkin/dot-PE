@@ -35,6 +35,10 @@ LABELS = {
     "handoff": "6 runs of the bestfit_offset study",
     "sweep": "6 runs spanning 12-87 ms",
 }
+STATE = {
+    "problem": "before the fix (dot-PE 2032732)",
+    "solution": "after the fix (dot-PE 3950b09)",
+}
 X_ROW = "largest |arrival time − tcoarse| over detectors [ms]"
 X_REF = "|reference arrival time in the detector − tcoarse| [ms]"
 
@@ -124,6 +128,29 @@ def summarize(rows, key):
     return out
 
 
+def paired(before, after, key, match, ylabel_unit, path, unit):
+    """Each point: one sample's `key` after the fix against before, colored by group."""
+    b = {match(r): r for r in before}
+    fig, ax = plt.subplots(figsize=(6.4, 4.6))
+    for s in ("handoff", "sweep", "control"):
+        sel = [(b[match(r)][key], r[key]) for r in after if r["set"] == s and match(r) in b]
+        ax.scatter([x for x, _ in sel], [y for _, y in sel], s=14, alpha=0.8,
+                   color=COLORS[s], label=f"{LABELS[s]} ({len(sel)} {unit})")  # fmt: skip
+    lo = min(min(r[key] for r in before), min(r[key] for r in after))
+    hi = max(max(r[key] for r in before), max(r[key] for r in after))
+    ax.plot([lo, hi], [lo, hi], color="0.4", lw=1, ls=":", label="no change")
+    for y in (-0.5, 0.5):
+        ax.axhline(y, color="0.5", lw=1, ls="--")
+    ax.set_xlabel("before the fix, dot-PE 2032732 [nat]")
+    ax.set_ylabel("after the fix, dot-PE 3950b09 [nat]")
+    ax.set_title(f"{ylabel_unit}\nsame {unit}, before and after the fix", fontsize=10)
+    ax.legend(fontsize=8)
+    ax.grid(alpha=0.3)
+    fig.tight_layout()
+    fig.savefig(path, dpi=130)
+    plt.close(fig)
+
+
 # ── Main ──
 
 
@@ -133,6 +160,8 @@ def main() -> int:
     ap.add_argument("--e2", type=Path)
     ap.add_argument("--tag", required=True)
     ap.add_argument("--figdir", type=Path, required=True)
+    ap.add_argument("--before-e1", type=Path, help="problem outputs, for the paired figure")
+    ap.add_argument("--before-e2", type=Path, help="problem outputs, for the paired figure")
     a = ap.parse_args()
     a.figdir.mkdir(parents=True, exist_ok=True)
     numbers = {"tag": a.tag}
@@ -142,14 +171,21 @@ def main() -> int:
         t = a.tag
         ylab = "dot-PE minus exact log-likelihood [nat]"
         scatter(rows, "offset", "delta", ["control"], X_ROW, ylab,
-                a.figdir / f"e1_{t}_fig1_control.png", hline=[-0.5, 0.5])  # fmt: skip
+                a.figdir / f"e1_{t}_fig1_control.png", hline=[-0.5, 0.5],
+                title=STATE[t])  # fmt: skip
         scatter(rows, "offset", "delta", ["handoff", "sweep"], X_ROW, ylab,
-                a.figdir / f"e1_{t}_fig2_affected.png", hline=[-0.5, 0.5])  # fmt: skip
+                a.figdir / f"e1_{t}_fig2_affected.png", hline=[-0.5, 0.5],
+                title=STATE[t])  # fmt: skip
         rho, n = spearman(rows, "offset", "deficit")
         scatter(rows, "offset", "deficit", ["control", "handoff", "sweep"], X_ROW,
                 "relative shortfall of (d|h), 1 − dot-PE / exact",
                 a.figdir / f"e1_{t}_fig3_shortfall.png", hline=[0.0],
-                title=f"rank correlation over the 12 non-control runs: {rho:.2f} ({n} samples)")  # fmt: skip
+                title=f"{STATE[t]}; rank correlation over the 12 non-control runs: "
+                      f"{rho:.2f} ({n} samples)")  # fmt: skip
+        if a.before_e1:
+            paired(load_e1(a.before_e1), rows, "delta", lambda r: (r["event"], r["name"]),
+                   "dot-PE minus exact log-likelihood",
+                   a.figdir / f"e1_{t}_fig4_before_after.png", "samples")  # fmt: skip
         numbers["e1"] = {"delta": summarize(rows, "delta"),
                          "deficit": summarize(rows, "deficit"),
                          "offset": summarize(rows, "offset"),
@@ -178,16 +214,22 @@ def main() -> int:
         ylab2 = "dot-PE minus exact maximum log-likelihood [nat]"
         scatter(vals, "abs_tau", "delta_inc", ["control"], X_REF, ylab2,
                 a.figdir / f"e2_{t}_fig1_control.png", hline=[-0.5, 0.5],
-                unit="combinations")  # fmt: skip
+                unit="combinations", title=STATE[t])  # fmt: skip
         scatter(vals, "abs_tau", "delta_inc", ["handoff", "sweep"], X_REF, ylab2,
                 a.figdir / f"e2_{t}_fig2_affected.png", hline=[-0.5, 0.5],
-                unit="combinations")  # fmt: skip
+                unit="combinations", title=STATE[t])  # fmt: skip
         rho, n = spearman(vals, "abs_tau", "deficit_inc")
         scatter(vals, "abs_tau", "deficit_inc", ["control", "handoff", "sweep"], X_REF,
                 "relative shortfall of the maximum, 1 − dot-PE / exact",
                 a.figdir / f"e2_{t}_fig3_shortfall.png", hline=[0.0],
-                title=f"rank correlation over the 12 non-control runs: {rho:.2f} ({n} combinations)",
+                title=f"{STATE[t]}; rank correlation over the 12 non-control runs: "
+                      f"{rho:.2f} ({n} combinations)",
                 unit="combinations")  # fmt: skip
+        if a.before_e2:
+            paired(load_e2(a.before_e2), vals, "delta_inc",
+                   lambda r: (r["event"], r["bank_id"], r["i"], r["detector"]),
+                   "dot-PE minus exact maximum log-likelihood",
+                   a.figdir / f"e2_{t}_fig4_before_after.png", "combinations")  # fmt: skip
         numbers["e2"] = {"delta_inc": summarize(vals, "delta_inc"),
                          "deficit_inc": summarize(vals, "deficit_inc"),
                          "spearman_deficit_tau": rho, "n_values": len(vals),

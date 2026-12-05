@@ -40,6 +40,7 @@ def main() -> int:
             "arrival time − reference arrival time, in the prior's detector [ms]"
         )
         ax.set_ylabel(ylabel)
+        ax.set_title("after the fix (dot-PE 3950b09)", fontsize=10)
         ax.grid(alpha=0.3)
         ax.legend(fontsize=8)
         fig.tight_layout()

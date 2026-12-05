@@ -141,3 +141,11 @@ place of the coined "handoff set", "sweep set" and "control set"; "fractional de
 "relative shortfall s"; a row's "offset" is now its "largest arrival time after `tcoarse`". The
 user flagged the coined names as meaningless.
 
+## Note, 2026-12-05 (after results), figure 4
+
+Added after the user read the before and after figures as different sets of samples: the
+solution report gets a fourth figure, each sample's (or combination's) error after the fix
+against its error before, with the no-change diagonal. Every figure's title now names the code
+it shows (before the fix, dot-PE 2032732; after the fix, dot-PE 3950b09). No measure, sample or
+threshold changes.
+
