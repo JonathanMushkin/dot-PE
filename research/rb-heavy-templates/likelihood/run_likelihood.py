@@ -4,12 +4,14 @@
 For the first 50 of the 100 templates per bank of `../xode-tolerance/` (seed 0), in one
 Gaussian-noise realization per template, two evaluations of Δ = lnL_dotPE − lnL_exact at the
 template's own parameters:
-- "drawn": the signal is the template's converged waveform (XODE tolerance 1e-6);
-- "control": the signal is the template's bank waveform (dot-PE's tolerance, start at the first
-  bin frequency), so the waveform difference is zero and Δ is the relative-binning error.
+- "drawn": the signal is the template's converged waveform (XODE at tolerance 1e-7 with the
+  solver step capped at 1/1600 of each interval, set by this script for the signal only);
+- "control": the signal is the template's bank waveform (dot-PE's XODE settings, start at the
+  first bin frequency), so the waveform difference is zero and Δ is the relative-binning error.
 One JSON line per template is appended to `<out>/<bank>.jsonl`. The dot-PE code is the
-checkout this script runs in (its commit is recorded), and every XODE call made through
-cogwheel's waveform generator is recorded with its tolerance and first frequency.
+checkout given by `--dotpe` (its commit is recorded), and every XODE call made through
+cogwheel's waveform generator is recorded with its tolerance, first frequency, step cap and
+number of solver steps.
 """
 
 from __future__ import annotations
@@ -23,20 +25,25 @@ import socket
 import subprocess
 import sys
 import time
+import types
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
 HERE = Path(__file__).resolve().parent
-REPO = HERE.parents[2]
-sys.path.insert(0, str(REPO))
+# dot-PE checkout under test, read before dot_pe is imported
+DOTPE = Path(sys.argv[sys.argv.index("--dotpe") + 1]).resolve()
+sys.path.insert(0, str(DOTPE))
 sys.path.insert(0, str(HERE.parent / "xode-tolerance"))
+
+import scipy.integrate  # noqa: E402
 
 import cogwheel  # noqa: E402
 from cogwheel import skyloc_angles, waveform  # noqa: E402
 from cogwheel.data import EventData  # noqa: E402
 from cogwheel.waveform_models import xode  # noqa: E402
+from cogwheel.waveform_models.IMRPhenomXODE import precLib  # noqa: E402
 from lal import GreenwichMeanSiderealTime  # noqa: E402
 from run_tolerance import BANK_PATHS, BANKS, INTR, N_PER_BANK  # noqa: E402
 
@@ -52,13 +59,52 @@ from dot_pe.waveform_banks import get_waveform  # noqa: E402
 
 N_TEMPLATES = 50
 SNR = 20.0
-TOL_CONV = 1e-6
+TOL_CONV = 1e-7
+STEPS_CONV = 1600  # solver steps per interval for the converged signal
 EVAL_LIMIT_S = 1200
 EXTRINSIC = {"ra": 1.0, "dec": 0.3, "psi": 0.5, "t_geocenter": 0.0, "phi_ref": 0.0}
 INPLANE = ("s1x_n", "s1y_n", "s2x_n", "s2y_n")
 EVENT_KWARGS = {"detector_names": "HL", "duration": 120.0,
                 "asd_funcs": ["asd_H_O3", "asd_L_O3"], "tgps": 0.0, "fmin": 20.0,
                 "fmax": 1600.0}  # fmt: skip
+
+
+# ── Converged-signal step cap (this script's own, for the signal only) ──
+
+
+def _solve_ivp_conv(fun, t_span, y0, **kwargs):
+    kwargs["max_step"] = abs(t_span[1] - t_span[0]) / STEPS_CONV
+    return scipy.integrate.solve_ivp(fun, t_span, y0, **kwargs)
+
+
+_INTEG_CONV = types.ModuleType("integ_converged")
+_INTEG_CONV.__dict__.update(vars(scipy.integrate))
+_INTEG_CONV.solve_ivp = _solve_ivp_conv
+
+
+def steps_per_interval() -> int | str | None:
+    """Step cap of the XODE solver now installed: None for XODE as released."""
+    integ = precLib.integ
+    if integ is scipy.integrate:
+        return None
+    if integ is _INTEG_CONV:
+        return STEPS_CONV
+    settings = getattr(dot_pe, "xode_settings", None)
+    if settings is not None and integ is settings._integ_capped:
+        return settings.get_xode_settings()["steps_per_interval"]
+    return "unknown"
+
+
+@contextlib.contextmanager
+def converged_solver():
+    """XODE at TOL_CONV with STEPS_CONV for the block, then the settings dot-PE runs with."""
+    saved = precLib.integ
+    precLib.integ = _INTEG_CONV
+    try:
+        with xode_tolerance(TOL_CONV):
+            yield
+    finally:
+        precLib.integ = saved
 
 
 # ── Record of XODE calls ──
@@ -68,9 +114,27 @@ _ORIGINAL = waveform.APPROXIMANTS["IMRPhenomXODE"]
 
 
 def _recorded(f, *args, **kwargs):
-    CALLS.append({"f0": float(f[0]), "n_f": int(len(f)), "atol": xode.CONFIG["atol"],
-                  "rtol": xode.CONFIG["rtol"]})  # fmt: skip
-    return _ORIGINAL.hplus_hcross_by_mode_func(f, *args, **kwargs)
+    """The XODE call, recorded with its settings and its number of solver steps."""
+    installed = precLib.integ
+    n_steps = []
+
+    def counted(*a, **kw):
+        sol = installed.solve_ivp(*a, **kw)
+        n_steps.append(len(sol.t))
+        return sol
+
+    proxy = types.ModuleType("integ_counted")
+    proxy.__dict__.update(vars(installed))
+    proxy.solve_ivp = counted
+    call = {"f0": float(f[0]), "n_f": int(len(f)), "atol": xode.CONFIG["atol"],
+            "rtol": xode.CONFIG["rtol"], "steps_per_interval": steps_per_interval(),
+            "n_steps": n_steps}  # fmt: skip
+    CALLS.append(call)
+    precLib.integ = proxy
+    try:
+        return _ORIGINAL.hplus_hcross_by_mode_func(f, *args, **kwargs)
+    finally:
+        precLib.integ = installed
 
 
 waveform.APPROXIMANTS["IMRPhenomXODE"] = _ORIGINAL._replace(
@@ -117,9 +181,11 @@ def inner(ed, a: np.ndarray, b: np.ndarray) -> float:
 def evaluate(bank_cfg: dict, intr: dict, seed: int, signal_kind: str) -> dict:
     """Δ = lnL_dotPE − lnL_exact for one template in its noise realization.
 
-    signal_kind "converged": the signal is XODE at tolerance 1e-6 on the data grid (from
-    20 Hz). "bank": the signal is XODE at dot-PE's tolerance on the full grid from the first
-    bin frequency, as the bank waveform, kept at the data's frequencies.
+    signal_kind "converged": the signal is XODE at TOL_CONV with STEPS_CONV on the data grid
+    (from 20 Hz). "bank": the signal is XODE with dot-PE's settings on the full grid from the
+    first bin frequency, as the bank waveform, kept at the data's frequencies. For
+    "converged", the bank waveform is also computed, and its network error ε_det against the
+    signal recorded.
     """
     ed = EventData.gaussian_noise("", **EVENT_KWARGS, seed=seed)
     fbin = np.array(bank_cfg["fbin"])
@@ -141,21 +207,33 @@ def evaluate(bank_cfg: dict, intr: dict, seed: int, signal_kind: str) -> dict:
     wfg_signal = waveform.WaveformGenerator.from_event_data(
         ed, bank_cfg["approximant"], harmonic_modes=resolve_bank_modes(bank_cfg)[0])
     wfg_signal.n_cached_waveforms = 0
-    h1 = np.zeros_like(ed.strain)
-    CALLS.clear()
-    if signal_kind == "converged":
-        with xode_tolerance(TOL_CONV):
-            h1[:, ed.fslice] = wfg_signal.get_strain_at_detectors(
-                ed.frequencies[ed.fslice], dict(par))
-    elif template_calls:
+    in_data = np.zeros(len(ed.frequencies), bool)
+    in_data[ed.fslice] = True
+
+    def bank_signal() -> np.ndarray:
+        h = np.zeros_like(ed.strain)
         from_bin = ed.frequencies >= fbin[0]
         with xode_tolerance(template_calls[0]["atol"], template_calls[0]["rtol"]):
-            h1[:, from_bin] = wfg_signal.get_strain_at_detectors(
+            h[:, from_bin] = wfg_signal.get_strain_at_detectors(
                 ed.frequencies[from_bin], dict(par))
-        in_data = np.zeros(len(ed.frequencies), bool)
-        in_data[ed.fslice] = True
-        h1[:, ~in_data] = 0.0  # no data weight outside the data band
-    signal_calls = list(CALLS)
+        h[:, ~in_data] = 0.0  # no data weight outside the data band
+        return h
+
+    h1 = np.zeros_like(ed.strain)
+    CALLS.clear()
+    eps_det = None
+    if signal_kind == "converged":
+        with converged_solver():
+            h1[:, ed.fslice] = wfg_signal.get_strain_at_detectors(
+                ed.frequencies[ed.fslice], dict(par))
+        signal_calls = list(CALLS)
+        if template_calls:
+            h_bank = bank_signal()
+            eps_det = float(np.sqrt(inner(ed, h_bank - h1, h_bank - h1) / inner(ed, h1, h1)))
+    else:
+        if template_calls:
+            h1 = bank_signal()
+        signal_calls = list(CALLS)
     hh1 = inner(ed, h1, h1)
     distance = float(np.sqrt(hh1) / SNR)
     ed._set_strain(noise + h1 / distance)
@@ -189,18 +267,23 @@ def evaluate(bank_cfg: dict, intr: dict, seed: int, signal_kind: str) -> dict:
            "dotpe": {"d_h_1Mpc": dh_rb, "h_h_1Mpc": hh_rb, "lnl": lnl(dh_rb, hh_rb)},
            "exact": {"d_h_1Mpc": dh_x, "h_h_1Mpc": hh_x, "lnl": lnl(dh_x, hh_x)},
            "delta": lnl(dh_rb, hh_rb) - lnl(dh_x, hh_x),
+           "eps_det": eps_det,
            "signal_calls": signal_calls, "template_calls": template_calls}  # fmt: skip
-    tol_f0 = {(c["atol"], c["rtol"], c["f0"]) for c in signal_calls}
+
+    def settings(calls: list[dict]) -> set:
+        return {(c["atol"], c["rtol"], c["f0"], c["steps_per_interval"]) for c in calls}
+
     if not np.isfinite(out["delta"]):
         out["failed"] = "non-finite"
     elif not signal_calls or not template_calls:
         out["failed"] = "XODE call not recorded"
-    elif signal_kind == "bank" and tol_f0 != {(c["atol"], c["rtol"], c["f0"])
-                                              for c in template_calls}:
-        out["failed"] = "control signal differs from the template's tolerance or start"
-    elif signal_kind == "converged" and any(c["atol"] != TOL_CONV or c["rtol"] != TOL_CONV
-                                            for c in signal_calls):
-        out["failed"] = "signal not at the converged tolerance"
+    elif signal_kind == "bank" and settings(signal_calls) != settings(template_calls):
+        out["failed"] = "control signal differs from the template's XODE settings or start"
+    elif signal_kind == "converged" and settings(signal_calls) != {
+            (TOL_CONV, TOL_CONV, float(ed.frequencies[ed.fslice][0]), STEPS_CONV)}:
+        out["failed"] = "signal not at the converged settings"
+    elif "unknown" in {c["steps_per_interval"] for c in signal_calls + template_calls}:
+        out["failed"] = "XODE step cap not identified"
     return out
 
 
@@ -213,10 +296,12 @@ def main() -> int:
     ap.add_argument("--first", type=int, default=0)
     ap.add_argument("--last", type=int, default=N_TEMPLATES, help="exclusive")
     ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--dotpe", type=Path, required=True,
+                    help="dot-PE checkout under test (problem: without the fix; solution: with)")
     ap.add_argument("--pilot", action="store_true",
                     help="allow templates 50-99 (not part of the results) for a pilot")
     a = ap.parse_args()
-    assert Path(dot_pe.__file__).resolve().is_relative_to(REPO), dot_pe.__file__
+    assert Path(dot_pe.__file__).resolve().is_relative_to(DOTPE), dot_pe.__file__
     folder = BANKS / BANK_PATHS[a.bank]
     cfg = json.loads((folder / "bank_config.json").read_text())
     bank = pd.read_feather(folder / "intrinsic_sample_bank.feather")
@@ -224,16 +309,21 @@ def main() -> int:
     bank_slot = list(BANK_PATHS).index(a.bank)
 
     def run(*args: str) -> str:
-        return subprocess.run(["git", "-C", str(REPO), *args], capture_output=True,
+        return subprocess.run(["git", "-C", str(DOTPE), *args], capture_output=True,
                               text=True).stdout.strip()  # fmt: skip
 
     header = {"bank": a.bank, "host": socket.gethostname(), "commit": run("rev-parse", "HEAD"),
               "dirty": bool(run("status", "--porcelain", "dot_pe")),
+              "dotpe": str(DOTPE),
+              "script_commit": subprocess.run(["git", "-C", str(HERE), "rev-parse", "HEAD"],
+                                              capture_output=True, text=True).stdout.strip(),
               "xode_tolerance_at_start": [xode.CONFIG["atol"], xode.CONFIG["rtol"]],
+              "xode_steps_per_interval_at_start": steps_per_interval(),
               "cogwheel": [getattr(cogwheel, "__version__", "?"), cogwheel.__file__],
               "script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
-              "dirty_research": bool(run("status", "--porcelain",
-                                         "research/rb-heavy-templates/likelihood")),
+              "dirty_research": bool(subprocess.run(
+                  ["git", "-C", str(HERE), "status", "--porcelain", "."],
+                  capture_output=True, text=True).stdout.strip()),
               "first": a.first, "last": a.last}  # fmt: skip
     a.out.mkdir(parents=True, exist_ok=True)
     path = a.out / f"{a.bank}.jsonl"

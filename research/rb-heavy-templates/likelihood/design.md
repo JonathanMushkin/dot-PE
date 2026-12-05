@@ -10,9 +10,10 @@ template's bank waveform, differ from the log-likelihood of the template's conve
 by more than 1 nat?
 
 The request (2026-12-05): "please take the hands-off approach to fix this", "this" being the
-likelihood errors of GW231102_052214 traced in `../progress.md` to IMRPhenomXODE's integration
-tolerance. `../xode-tolerance/` measures the waveform error; this experiment measures what it
-does to the log-likelihood, before and after the fix.
+likelihood errors of GW231102_052214 traced in `../progress.md` to IMRPhenomXODE's numerical
+settings. Revised 2026-12-06 (see "Notes"): the cause is the few solver steps through which
+XODE fits the precession angles, and the fix caps the solver step; this experiment measures
+what the waveform error does to the log-likelihood, before and after the fix.
 
 ## Prediction
 
@@ -23,12 +24,12 @@ at fixed parameters and distance D, the change is
     Δ = Re(n | δh) / D − (δh | δh) / (2 D²),
 
 exact apart from the relative-binning error: a noise term with standard deviation ρ ε_det and a
-bias −ρ² ε_det² / 2, where ε_det = sqrt((δh|δh) / (h_c|h_c)) is the network detector-strain error,
-approximated here by ε(1e-3, 15 Hz) of `../xode-tolerance/`.
+bias −ρ² ε_det² / 2, where ε_det = sqrt((δh|δh) / (h_c|h_c)) is the network detector-strain error
+of the bank waveform, computed by the script in each evaluation.
 
-Before the fix, at ρ = 20, precessing templates with ε(1e-3, 15 Hz) above about 0.05 have
-|Δ| above 1 nat in a fraction of cases that grows with ε; the control does not. After the fix,
-the precessing templates' |Δ| is as small as the control's.
+Before the fix, at ρ = 20, templates with ε_det above about 0.05 have |Δ| above 1 nat in a
+fraction of cases that grows with ε_det; the control does not. After the fix, ε_det is below
+about 0.005 and the templates' |Δ| is as small as the control's.
 
 Disproof: before the fix, no template has |Δ| above the largest |Δ| of the control; or after the
 fix, the fraction of templates with |Δ| > 1 nat exceeds the control's fraction by more than 2
@@ -37,7 +38,8 @@ percentage points.
 ## Control
 
 Each precessing template in the same noise realization, with the signal equal to its own bank
-waveform: XODE at dot-PE's tolerance on the full grid from the first bin frequency (15 Hz),
+waveform: XODE with dot-PE's settings (tolerance and step cap) on the full grid from the first
+bin frequency (15 Hz),
 kept at f ≥ 20 Hz (XODE's output depends only on the first frequency, job 163688). Then δh = 0,
 and Δ of the control is the relative-binning error of that precessing template against the
 aligned-spin reference, with its noise contribution, without any tolerance error. It is not
@@ -47,11 +49,12 @@ references is not known. Shown first.
 ## Swept variable and fixed settings
 
 Swept: the template, over 400 templates: the first 50 (in index order) of the 100 per bank of
-`../xode-tolerance/` (same eight banks, same seed), so that ε(1e-3, 15 Hz) of each is known.
+`../xode-tolerance/` (same eight banks, same seed).
 
-Between the problem and the solution run, only the dot-PE code changes (the commit is
-recorded); the script, templates, noise and settings stay the same. The script's SHA-256 hash is
-recorded and must be the same in both runs.
+Between the problem and the solution run, only the dot-PE code changes: the script's
+`--dotpe` argument points to a checkout without the fix (problem) or with it (solution), and
+its commit is recorded. The script, templates, noise and settings stay the same. The script's
+SHA-256 hash is recorded and must be the same in both runs.
 
 Fixed:
 - data: detectors H and L, cogwheel's `asd_H_O3` and `asd_L_O3`, duration 120 s,
@@ -82,16 +85,24 @@ Fixed:
 - lnL_exact: (d|h) / D − (h|h) / (2 D²) summed over the full frequency grid, with h the signal's
   own waveform (converged for the templates, the bank waveform for the control) at the same
   parameters;
+- ε_det: computed in each "converged" evaluation from the bank waveform on the full grid (as
+  the control signal) and the converged signal; the axis of figures 1 and 2 is ε_det of the
+  problem run (the same template's value in both reports);
 - in nats.
 
 An evaluation that raises, exceeds the time limit, or gives a non-finite Δ is recorded as
-failed and counted by number in figure 3. Templates without ε(1e-3, 15 Hz) in
-`../xode-tolerance/` (failed or timed out there) are left out of figure 2 and counted by number.
+failed and counted by number in figure 3. Templates without ε_det in the problem run are left
+out of figures 1 and 2 and counted by number.
 
 ## Glossary
 
-- IMRPhenomXODE, integration tolerance, start frequency, bank, template, in-plane spins, chip,
-  ε(tol, f_s), converged waveform: as in `../xode-tolerance/design.md`.
+- IMRPhenomXODE, integration tolerance, start frequency, bank, template, in-plane spins, chip:
+  as in `../xode-tolerance/design.md`.
+- solver step cap K: XODE's ODE solver (`scipy.integrate.solve_ivp`) limited to steps of at most
+  1/K of each integration interval, so at least K steps; XODE fits the precession angles with
+  splines through these steps (`dot_pe/xode_settings.py`).
+- converged waveform: XODE at tolerance 1e-7 with K = K_c (fixed under "Notes"), set by the
+  script for the signal call only.
 - bank waveform: the template at the bins as dot-PE generates it for a bank
   (`dot_pe/waveform_banks.py`, `get_waveform`), with dot-PE's XODE tolerance; before the fix
   cogwheel's 1e-3.
@@ -118,7 +129,7 @@ failed and counted by number in figure 3. Templates without ε(1e-3, 15 Hz) in
 
 Problem report and solution report, the same figures on the same axes:
 1. Control: how large is Δ when the signal is the bank waveform itself? (Δ against
-   ε(1e-3, 15 Hz), one point per template, colour by bank, lines at ±1 nat)
+   ε_det of the problem run, one point per template, colour by bank, lines at ±1 nat)
 2. How large is Δ when the signal is the converged waveform? (same axes)
 3. What fraction of templates has |Δ| > 1 nat, per bank, signal converged and control?
    (summary of figures 1 and 2)
@@ -127,16 +138,19 @@ Problem report and solution report, the same figures on the same axes:
 
 - Relative-binning error: present in Δ; the control measures it, and the problem and solution
   runs share it.
-- Tolerances of the signal and the template: the fix changes only the tolerance dot-PE passes
-  to XODE. The script records every XODE call made through cogwheel's waveform generator with
-  its tolerance and first frequency. The template is computed first; the control signal is
-  computed at the tolerance recorded for the template's own XODE call. An evaluation fails if
-  any call is unrecorded, if the converged signal is not at 1e-6, or if the control signal
-  differs from the template in tolerance or first frequency.
+- XODE settings of the signal and the template: the fix changes the step cap and tolerance
+  dot-PE gives XODE. The script records every XODE call made through cogwheel's waveform
+  generator with its tolerance, first frequency, step cap and number of solver steps. The
+  template is computed first; the control signal is computed with the template's recorded
+  tolerance and dot-PE's step cap. An evaluation fails if any call is unrecorded, if the
+  converged signal is not at its settings, if the control signal differs from the template in
+  tolerance, first frequency or step cap, or if a step cap cannot be identified.
+- Error of the converged signal itself: measured by `../explore/xode_max_step.py` (jobs
+  165494–165501) on templates outside this set; stated in the reports.
 - Waveform caching: the generators' caches are off (`n_cached_waveforms = 0`).
-- Start frequency of the signal: the converged signal starts at 20 Hz, the converged waveform
-  of `../xode-tolerance/` at 15 Hz; ε(1e-6, 20 Hz) ≈ 5e-5 (exploration 163835), so ρ ε ≈ 1e-3
-  nat, below resolution.
+- Start frequency of the signal: the converged signal starts at 20 Hz (the data band), the
+  bank waveform at 15 Hz. With the step cap the start frequency should not matter; this is
+  part of what the solution run tests.
 - Noise: one realization per template; the spread over templates stands for the spread over
   noise. The same seeds are used before and after the fix.
 - XODE stalls: an evaluation (signal, reference and template XODE calls) is cut at 1200 s and
@@ -161,3 +175,13 @@ jobs at once. Outputs under `artifacts/research/rb-heavy-templates/likelihood/<p
   a mask bug, fixed) and 164401 (same two templates) ran the revised script: about 6 s per
   template and control; the call record shows the converged signal at 1e-6 from 20 Hz, the
   control signal and both templates at 1e-3 from 15 Hz. Output not used.
+- 2026-12-06 01:20, revision after the first problem run (jobs 164420–164427, commit 541cf6d):
+  explorations 165461 and 165464–165471 (`../explore/xode_max_step.py`, templates outside this
+  set) show that released XODE at tolerance 1e-6, the converged signal of the first version, is
+  off by up to 7 % from waveforms computed with a solver step cap, and that the error is set by
+  the number of solver steps more than by the tolerance. The first problem run therefore
+  compared two unconverged waveforms; its output is kept as `likelihood/problem-v1/` and not
+  reported as a result. Changes: converged signal at tolerance 1e-7 with K_c steps (the
+  script's own cap, signal only); ε_det measured in the script; step cap and solver steps
+  recorded per call; `--dotpe` selects the checkout. The problem run is repeated with the
+  revised script on a checkout without the fix.
