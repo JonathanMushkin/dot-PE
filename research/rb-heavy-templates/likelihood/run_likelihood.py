@@ -10,8 +10,10 @@ template's own parameters:
   first bin frequency), so the waveform difference is zero and Δ is the relative-binning error.
 One JSON line per template is appended to `<out>/<bank>.jsonl`. The dot-PE code is the
 checkout given by `--dotpe` (its commit is recorded), and every XODE call made through
-cogwheel's waveform generator is recorded with its tolerance, first frequency, step cap and
-number of solver steps.
+cogwheel's waveform generator is recorded with its tolerance, first frequency, solver
+(label), the length of each solve's output (`n_steps`: solver steps, or the number of
+resampled points for dot-PE's resampled solver), each solve's success and tolerance, and
+dot-PE's looser-tolerance repeats.
 """
 
 from __future__ import annotations
@@ -95,8 +97,8 @@ def solver_label() -> str | None:
     if integ is _INTEG_CONV:
         return f"cap:{STEPS_CONV}"
     settings = getattr(dot_pe, "xode_settings", None)
-    if settings is not None and any(integ is v for v in vars(settings).values()
-                                    if isinstance(v, types.ModuleType)):
+    if settings is not None and any(integ is v for k, v in vars(settings).items()
+                                    if k.startswith("_integ")):
         cfg = settings.get_xode_settings()
         return "dotpe:" + ",".join(f"{k}={v}" for k, v in sorted(cfg.items())
                                    if k not in ("atol", "rtol"))
@@ -122,11 +124,13 @@ _ORIGINAL = waveform.APPROXIMANTS["IMRPhenomXODE"]
 
 
 def _recorded(f, *args, **kwargs):
-    """The XODE call, recorded with its settings and its number of solver steps."""
+    """The XODE call, recorded with its settings and, per solve, the length of the
+    output (solver steps, or resampled points), success and requested tolerance."""
     installed = precLib.integ
-    n_steps, success = [], []
+    n_steps, success, rtols = [], [], []
 
     def counted(*a, **kw):
+        rtols.append(kw.get("rtol"))
         sol = installed.solve_ivp(*a, **kw)
         n_steps.append(len(sol.t))
         success.append(bool(sol.success))
@@ -137,7 +141,7 @@ def _recorded(f, *args, **kwargs):
     proxy.solve_ivp = counted
     call = {"f0": float(f[0]), "n_f": int(len(f)), "atol": xode.CONFIG["atol"],
             "rtol": xode.CONFIG["rtol"], "solver": solver_label(),
-            "n_steps": n_steps, "solver_success": success}  # fmt: skip
+            "n_steps": n_steps, "solver_success": success, "solve_rtol": rtols}  # fmt: skip
     CALLS.append(call)
     settings = getattr(dot_pe, "xode_settings", None)
     fallbacks = getattr(settings, "get_fallback_count", lambda: 0)
@@ -149,8 +153,9 @@ def _recorded(f, *args, **kwargs):
         precLib.integ = installed
         call["fallbacks"] = fallbacks() - before  # dot-PE's looser-tolerance repeats
         # XODE retries with a smaller tolerance on its own (waveLib `while not all_finite`,
-        # precLib `resolution_flag`); one attempt makes at most 3 solve_ivp calls
-        call["retried"] = len(n_steps) > 3
+        # precLib `resolution_flag`); a first attempt solves at rtol, 2 rtol and 4 rtol
+        nominal = {call["rtol"] * m for m in (1, 2, 4)}
+        call["retried"] = any(not any(np.isclose(r, x) for x in nominal) for r in rtols)
         call["cap_short"] = (call["solver"] == f"cap:{STEPS_CONV}"
                              and max(n_steps, default=0) < STEPS_CONV)
 
@@ -199,9 +204,10 @@ def inner(ed, a: np.ndarray, b: np.ndarray) -> float:
 def evaluate(bank_cfg: dict, intr: dict, seed: int, signal_kind: str) -> dict:
     """Δ = lnL_dotPE − lnL_exact for one template in its noise realization.
 
-    signal_kind "converged": the signal is XODE at TOL_CONV with STEPS_CONV on the data grid
-    (from 20 Hz). "bank": the signal is XODE with dot-PE's settings on the full grid from the
-    first bin frequency, as the bank waveform, kept at the data's frequencies. For
+    signal_kind "converged": the signal is XODE at TOL_CONV (TOL_CONV_FALLBACK if a solve
+    fails) with STEPS_CONV. "bank": the signal is XODE with dot-PE's settings, as the bank
+    waveform. Both on the full grid from the first bin frequency, zero outside the data
+    band. For
     "converged", the bank waveform is also computed, and its network error ε_det against the
     signal recorded.
     """
@@ -212,7 +218,7 @@ def evaluate(bank_cfg: dict, intr: dict, seed: int, signal_kind: str) -> dict:
     ref = par | dict.fromkeys(INPLANE, 0.0)
     noise = ed.strain.copy()
 
-    # template at the bins, as a bank stores it, with dot-PE's XODE tolerance (first, so
+    # template at the bins, as a bank stores it, with dot-PE's XODE settings (first, so
     # that the control signal can use the tolerance this call recorded)
     wfg = waveform_generator_from_config(ed, bank_cfg)
     wfg.n_cached_waveforms = 0
@@ -314,6 +320,9 @@ def evaluate(bank_cfg: dict, intr: dict, seed: int, signal_kind: str) -> dict:
         out["failed"] = "XODE call not recorded"
     elif signal_kind == "bank" and settings(signal_calls) != settings(template_calls):
         out["failed"] = "control signal differs from the template's XODE settings or start"
+    elif signal_kind == "bank" and (sum(c["fallbacks"] for c in signal_calls)
+                                    != sum(c["fallbacks"] for c in template_calls)):
+        out["failed"] = "control signal differs from the template in dot-PE's repeats"
     elif signal_kind == "converged" and not all(
             ok for c in signal_calls for ok in c["solver_success"]):
         # XODE does not check the solver's status; a failed integration can give a
@@ -324,7 +333,7 @@ def evaluate(bank_cfg: dict, intr: dict, seed: int, signal_kind: str) -> dict:
         out["failed"] = "signal not at the converged settings"
     elif "unknown" in {c["solver"]
                        for c in signal_calls + template_calls + eps_calls}:
-        out["failed"] = "XODE step cap not identified"
+        out["failed"] = "XODE solver not identified"
     if eps_calls and settings(eps_calls) != settings(template_calls):
         out["eps_det"] = None
         out["eps_failed"] = "bank waveform for ε_det differs from the template's settings"
