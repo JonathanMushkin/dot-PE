@@ -82,7 +82,21 @@ def main() -> int:
     ap.add_argument("--first", type=int, default=50)
     ap.add_argument("--last", type=int, default=100, help="exclusive")
     ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--arms", default=None,
+                    help="tol:K,... (K = None for XODE as released); default ARMS")
+    ap.add_argument("--reference", default=None, help="tol:K; default REFERENCE")
+    ap.add_argument("--check", default=None, help="tol:K; default CHECK")
+    ap.add_argument("--timed", default=None, help="tol:K,...; default TIMED")
     a = ap.parse_args()
+
+    def parse(text: str) -> tuple:
+        tol, k = text.split(":")
+        return float(tol), None if k == "None" else int(k)
+
+    arms = ARMS if a.arms is None else tuple(map(parse, a.arms.split(",")))
+    reference = REFERENCE if a.reference is None else parse(a.reference)
+    check = CHECK if a.check is None else parse(a.check)
+    timed = TIMED if a.timed is None else tuple(map(parse, a.timed.split(",")))
     folder = rt.BANKS / rt.BANK_PATHS[a.bank]
     cfg = json.loads((folder / "bank_config.json").read_text())
     modes = [tuple(m) for m in cfg["harmonic_modes"]]
@@ -105,19 +119,21 @@ def main() -> int:
     with path.open("a") as fh:
         fh.write(json.dumps({"header": {"bank": a.bank, "host": socket.gethostname(),
                                         "commit": commit, "first": a.first,
-                                        "last": a.last}}) + "\n")  # fmt: skip
+                                        "last": a.last, "arms": arms,
+                                        "reference": reference, "check": check,
+                                        "timed": timed}}) + "\n")  # fmt: skip
     t_start = time.time()
     for n, i in enumerate(idx):
         par = {k: float(bank.iloc[i][k]) for k in rt.INTR} | rt.FIXED
         e = {"index": int(i), "position": a.first + n, "params": par, "epsilon": {},
              "failed": {}, "n_steps": {}, "seconds_bins": {}}  # fmt: skip
-        ref, err, steps = call(grid, par, modes, *REFERENCE)
+        ref, err, steps = call(grid, par, modes, *reference)
         e["n_steps"]["ref"] = steps
         if ref is None:
             e["failed"]["ref"] = err
         else:
             ref = ref[:, in_band]
-            for tol, K in ARMS + (CHECK,):
+            for tol, K in arms + (check,):
                 key = f"{tol:g}|{K}"
                 h, err, steps = call(grid, par, modes, tol, K)
                 e["n_steps"][key] = steps
@@ -126,7 +142,7 @@ def main() -> int:
                 else:
                     e["epsilon"][key] = rt.epsilon(h[:, in_band], ref, w)
         call(fbin, par, modes, 1e-3, None)  # untimed first call
-        for tol, K in TIMED:
+        for tol, K in timed:
             t1 = time.perf_counter()
             h, err, _ = call(fbin, par, modes, tol, K)
             e["seconds_bins"][f"{tol:g}|{K}"] = time.perf_counter() - t1
