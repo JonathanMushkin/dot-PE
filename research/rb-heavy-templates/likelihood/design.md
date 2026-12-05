@@ -50,7 +50,8 @@ Swept: the template, over 400 templates: the first 50 (in index order) of the 10
 `../xode-tolerance/` (same eight banks, same seed), so that ε(1e-3, 15 Hz) of each is known.
 
 Between the problem and the solution run, only the dot-PE code changes (the commit is
-recorded); the script, templates, noise and settings stay the same.
+recorded); the script, templates, noise and settings stay the same. The script's SHA-256 hash is
+recorded and must be the same in both runs.
 
 Fixed:
 - data: detectors H and L, cogwheel's `asd_H_O3` and `asd_L_O3`, duration 120 s,
@@ -128,8 +129,10 @@ Problem report and solution report, the same figures on the same axes:
   runs share it.
 - Tolerances of the signal and the template: the fix changes only the tolerance dot-PE passes
   to XODE. The script records every XODE call made through cogwheel's waveform generator with
-  its tolerance and first frequency; the record must show the converged signal at 1e-6 and the
-  template at dot-PE's value in both runs, otherwise the evaluation is counted as failed.
+  its tolerance and first frequency. The template is computed first; the control signal is
+  computed at the tolerance recorded for the template's own XODE call. An evaluation fails if
+  any call is unrecorded, if the converged signal is not at 1e-6, or if the control signal
+  differs from the template in tolerance or first frequency.
 - Waveform caching: the generators' caches are off (`n_cached_waveforms = 0`).
 - Start frequency of the signal: the converged signal starts at 20 Hz, the converged waveform
   of `../xode-tolerance/` at 15 Hz; ε(1e-6, 20 Hz) ≈ 5e-5 (exploration 163835), so ρ ε ≈ 1e-3

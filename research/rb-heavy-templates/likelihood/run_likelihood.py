@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import hashlib
 import json
 import signal
 import socket
@@ -120,7 +121,6 @@ def evaluate(bank_cfg: dict, intr: dict, seed: int, signal_kind: str) -> dict:
     20 Hz). "bank": the signal is XODE at dot-PE's tolerance on the full grid from the first
     bin frequency, as the bank waveform, kept at the data's frequencies.
     """
-    CALLS.clear()
     ed = EventData.gaussian_noise("", **EVENT_KWARGS, seed=seed)
     fbin = np.array(bank_cfg["fbin"])
     fixed = {k: config.DEFAULT_PARAMS_DICT[k] for k in ("l1", "l2", "f_ref")}
@@ -128,19 +128,30 @@ def evaluate(bank_cfg: dict, intr: dict, seed: int, signal_kind: str) -> dict:
     ref = par | dict.fromkeys(INPLANE, 0.0)
     noise = ed.strain.copy()
 
+    # template at the bins, as a bank stores it, with dot-PE's XODE tolerance (first, so
+    # that the control signal can use the tolerance this call recorded)
+    wfg = waveform_generator_from_config(ed, bank_cfg)
+    wfg.n_cached_waveforms = 0
+    CALLS.clear()
+    bank_row = {k: intr[k] for k in INTR}
+    amp, phase = get_waveform(wfg, bank_row, fbin, override_dic=config.DEFAULT_PARAMS_DICT)
+    template_calls = list(CALLS)
+
     # signal, with cogwheel's own waveform generator (no dot-PE code), no cache
     wfg_signal = waveform.WaveformGenerator.from_event_data(
         ed, bank_cfg["approximant"], harmonic_modes=resolve_bank_modes(bank_cfg)[0])
     wfg_signal.n_cached_waveforms = 0
     h1 = np.zeros_like(ed.strain)
+    CALLS.clear()
     if signal_kind == "converged":
         with xode_tolerance(TOL_CONV):
             h1[:, ed.fslice] = wfg_signal.get_strain_at_detectors(
                 ed.frequencies[ed.fslice], dict(par))
-    else:
+    elif template_calls:
         from_bin = ed.frequencies >= fbin[0]
-        h1[:, from_bin] = wfg_signal.get_strain_at_detectors(ed.frequencies[from_bin],
-                                                             dict(par))
+        with xode_tolerance(template_calls[0]["atol"]):
+            h1[:, from_bin] = wfg_signal.get_strain_at_detectors(
+                ed.frequencies[from_bin], dict(par))
         in_data = np.zeros(len(ed.frequencies), bool)
         in_data[ed.fslice] = True
         h1[:, ~in_data] = 0.0  # no data weight outside the data band
@@ -149,16 +160,10 @@ def evaluate(bank_cfg: dict, intr: dict, seed: int, signal_kind: str) -> dict:
     distance = float(np.sqrt(hh1) / SNR)
     ed._set_strain(noise + h1 / distance)
 
-    # dot-PE route, with dot-PE's XODE tolerance
-    wfg = waveform_generator_from_config(ed, bank_cfg)
-    wfg.n_cached_waveforms = 0
+    # dot-PE route: summary weights from the data, template aligned to the reference
     lf = LinearFree(ed, wfg, ref, fbin)
     isp = IntrinsicSampleProcessor(lf)
     dh_w, hh_w = isp.get_summary()
-    CALLS.clear()
-    bank_row = {k: intr[k] for k in INTR}
-    amp, phase = get_waveform(wfg, bank_row, lf.fbin, override_dic=config.DEFAULT_PARAMS_DICT)
-    template_calls = list(CALLS)
     phase, dt_rel = isp.get_relative_linfree_dt_from_waveform(amp[None], phase[None])
     gmst = GreenwichMeanSiderealTime(ed.tgps)
     ext = pd.DataFrame({
@@ -185,9 +190,16 @@ def evaluate(bank_cfg: dict, intr: dict, seed: int, signal_kind: str) -> dict:
            "exact": {"d_h_1Mpc": dh_x, "h_h_1Mpc": hh_x, "lnl": lnl(dh_x, hh_x)},
            "delta": lnl(dh_rb, hh_rb) - lnl(dh_x, hh_x),
            "signal_calls": signal_calls, "template_calls": template_calls}  # fmt: skip
+    tol_f0 = {(c["atol"], c["rtol"], c["f0"]) for c in signal_calls}
     if not np.isfinite(out["delta"]):
         out["failed"] = "non-finite"
-    if signal_kind == "converged" and any(c["atol"] != TOL_CONV for c in signal_calls):
+    elif not signal_calls or not template_calls:
+        out["failed"] = "XODE call not recorded"
+    elif signal_kind == "bank" and tol_f0 != {(c["atol"], c["rtol"], c["f0"])
+                                              for c in template_calls}:
+        out["failed"] = "control signal differs from the template's tolerance or start"
+    elif signal_kind == "converged" and any(c["atol"] != TOL_CONV or c["rtol"] != TOL_CONV
+                                            for c in signal_calls):
         out["failed"] = "signal not at the converged tolerance"
     return out
 
@@ -219,6 +231,9 @@ def main() -> int:
               "dirty": bool(run("status", "--porcelain", "dot_pe")),
               "xode_tolerance_at_start": [xode.CONFIG["atol"], xode.CONFIG["rtol"]],
               "cogwheel": [getattr(cogwheel, "__version__", "?"), cogwheel.__file__],
+              "script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+              "dirty_research": bool(run("status", "--porcelain",
+                                         "research/rb-heavy-templates/likelihood")),
               "first": a.first, "last": a.last}  # fmt: skip
     a.out.mkdir(parents=True, exist_ok=True)
     path = a.out / f"{a.bank}.jsonl"
