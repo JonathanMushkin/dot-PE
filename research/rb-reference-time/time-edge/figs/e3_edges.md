@@ -1,4 +1,4 @@
-| run | edge | arrival − τ_ref [ms] | residual offset [ms] | Δ [nat] | exact lnL [nat] |
+| run | prior edge | arrival time relative to the reference, reference detector [ms] | largest over detectors [ms] | dot-PE minus exact log-likelihood [nat] | exact log-likelihood [nat] |
 |---|---|---|---|---|---|
 | GW240531_040326 | lower | -70.0 | 70.5 | 1.12 | -43.5 |
 | GW240531_040326 | upper | 70.0 | 70.3 | -4.08 | -31.7 |

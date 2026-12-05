@@ -6,10 +6,13 @@ production run that has a `samples.feather`, an `extrinsic_samples.feather`, and
 (from its `run_kwargs.json`) that still hold their waveforms. The run is chosen by its m,
 the largest |tau_ref_d| over detectors, in ms.
 
-1. Handoff set: the six runs of the handoff (`three_routes.py`), whatever their m.
-2. Control set: the three pool runs with the smallest m.
-3. Sweep set: from the pool without the handoff events and the controls, the run nearest each
-   of the quantiles 1/6, 2/6, ..., 6/6 of m.
+1. The six runs of the `bestfit_offset` study (`three_routes.py`), whatever their m.
+2. The three control runs: the pool runs with the smallest m.
+3. The six runs at spread reference times: from the pool without the above, the run nearest
+   each of the quantiles 1/6, 2/6, ..., 6/6 of m.
+
+The `set` keys of `events.json` ("handoff", "control", "sweep") are internal identifiers;
+`GROUP` gives the text used in reports and figures.
 
 Writes `events.json` and `events.md` next to this script.
 """
@@ -35,6 +38,11 @@ HANDOFF = {
     "GW240615_160735": O4B / "GW240615_160735/run_1",
 }
 QUANTILES = [k / 6 for k in range(1, 7)]
+GROUP = {
+    "handoff": "`bestfit_offset` study",
+    "control": "control (reference within 2.4 ms)",
+    "sweep": "spread reference times",
+}
 N_CONTROL = 3
 
 
@@ -84,16 +92,16 @@ def main() -> int:
     lines = [
         f"Pool: {len(pool)} production runs with samples, extrinsic samples and banks on "
         "disk. m is max over detectors of |tau_ref_d|, the reference arrival time in detector "
-        "d after `tcoarse` (ms).",
+        "d after `tcoarse` (ms): the arrival time of the reference parameters `par_dic_0`.",
         "",
-        "| set | event | run | m [ms] | tau_ref_d [ms] |",
+        "| group of runs | event | run | m [ms] | tau_ref_d [ms] |",
         "|---|---|---|---|---|",
     ]
     for ev, v in chosen.items():
         tau = ", ".join(f"{d} {t:.1f}" for d, t in v["tau_ref_ms"].items())
         run = "/".join(Path(v["rundir"]).parts[-5:])
         lines.append(
-            f"| {v['set']} | {ev} | `{run}` | {v['max_abs_tau_ref_ms']:.1f} | {tau} |"
+            f"| {GROUP[v['set']]} | {ev} | `{run}` | {v['max_abs_tau_ref_ms']:.1f} | {tau} |"
         )
     (HERE / "events.md").write_text("\n".join(lines) + "\n")
     print("\n".join(lines))

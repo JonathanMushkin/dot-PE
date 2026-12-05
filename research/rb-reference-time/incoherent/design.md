@@ -1,7 +1,7 @@
 # E2 design: incoherent-stage maximum log-likelihood against the exact one
 
 Class: bug fix. Problem experiment on the base commit (2032732), solution experiment on the fix
-commit; same script. Request: the handoff, point 2 of "The fix to build" ("check whether its
+commit; same script. Request: `HANDOFF_dotpe_reference_time.md`, point 2 of "The fix to build" ("check whether its
 summary weights have the same issue").
 
 ## Question
@@ -14,20 +14,22 @@ maximum over the same time and orbital-phase grid, by more than 0.5 nat?
 The incoherent stage builds its summary weights with the same `get_summary` and the same
 reference at `tcoarse`. Its time grid is centred on τ_ref,d (`inference.run_for_single_detector`).
 
-1. Base commit: Δ_inc (defined below) is negative on the handoff and sweep sets. The fractional
-   deficit δ_inc grows with |τ_ref,d|. On the control set, |Δ_inc| ≤ 0.5 nat.
+1. Base commit: Δ_inc (defined below) is negative in the six `bestfit_offset` runs and the six
+   runs at spread reference times. The relative shortfall s_inc grows with |τ_ref,d|. In the
+   three control runs, |Δ_inc| ≤ 0.5 nat.
 2. Fix commit: |Δ_inc| ≤ 0.5 nat for every (template, detector).
 
 Disproved if:
-- on the base commit, Spearman's rank correlation between δ_inc and |τ_ref,d|, over all
-  (template, detector) pairs of the handoff and sweep sets, is below 0.5;
+- on the base commit, Spearman's rank correlation between s_inc and |τ_ref,d|, over all
+  (template, detector) pairs of the six `bestfit_offset` runs and the six runs at spread
+  reference times, is below 0.5;
 - on the base commit, any control pair has |Δ_inc| > 0.5 nat;
 - on the fix commit, any pair has |Δ_inc| > 0.5 nat;
 - a control value moves by more than 0.2 nat between the commits.
 
 ## Control
 
-The control set of `events.md`, as in E1. It comes first in every figure.
+The three control runs of `events.md`, as in E1. It comes first in every figure.
 
 ## Templates, detectors, and what is held fixed
 
@@ -44,7 +46,7 @@ so n_phi = 100 is used, and n_t = 128.
 Δ_inc, per (template, detector), in nats: the dot-PE maximum minus the exact maximum. It answers
 the question.
 
-δ_inc, dimensionless: the fractional deficit −Δ_inc / (exact maximum). It is the quantity whose
+s_inc, dimensionless: the relative shortfall −Δ_inc / (exact maximum). It is the quantity whose
 dependence on |τ_ref,d| is tested, because Δ_inc scales with the SNR squared at a fixed fractional
 loss.
 
@@ -96,7 +98,7 @@ The same as E1, and in addition:
 - incoherent stage: Stage 2 of dot-PE, the per-detector maximization that selects templates for the
   coherent stage (`inference.collect_int_samples_from_single_detectors`).
 - Δ_inc: the dot-PE maximum minus the exact maximum, for one template in one detector, in nats.
-- δ_inc: the fractional deficit −Δ_inc / exact maximum.
+- s_inc: the relative shortfall −Δ_inc / exact maximum.
 - t grid: n_t = 128 times spaced by `event_data.times[1]`, centred on τ_ref,d + `tcoarse`
   (`inference.run_for_single_detector`).
 - r: the detector response divided by the distance, the 2-vector over polarizations p that the
@@ -111,11 +113,11 @@ The same as E1, and in addition:
 
 ## Figure chain
 
-1. Control set: is Δ_inc within 0.5 nat? Scatter of Δ_inc against |τ_ref,d|, one point per
+1. Three control runs: is Δ_inc within 0.5 nat? Scatter of Δ_inc against |τ_ref,d|, one point per
    (template, detector).
-2. Handoff and sweep sets: is Δ_inc below −0.5 nat? The same axes.
-3. All sets: does δ_inc grow with |τ_ref,d|? Scatter of δ_inc against |τ_ref,d|, with Spearman's
-   rank correlation over the handoff and sweep pairs in the caption.
+2. Handoff and six runs at spread reference timess: is Δ_inc below −0.5 nat? The same axes.
+3. All runs: does s_inc grow with |τ_ref,d|? Scatter of s_inc against |τ_ref,d|, with Spearman's
+   rank correlation over the pairs of the six `bestfit_offset` runs and the six runs at spread reference times in the caption.
 
 The solution report has the same three figures on the fix commit.
 
@@ -125,9 +127,18 @@ The solution report has the same three figures on the fix commit.
    recorded. A template whose difference exceeds 1e-3 relative is reported as such, and kept.
 2. The exact maximum and the dot-PE maximum may be reached at different grid points. That is
    intended, since the measure compares maxima on the same grid.
-3. SNR: as in E1, the offset dependence is tested on δ_inc.
+3. SNR: as in E1, the dependence on |τ_ref,d| is tested on s_inc.
 
 ## Test code
 
 `run_incoherent.py --dotpe PATH --event EVENT --rows DIR --out DIR`. The templates are read
 from E1's `rows_<event>.json` in `--rows`; only (bank, i) are used. One 1-core LSF job per event.
+
+## Note, 2026-12-05 (after results)
+
+Names only, no change to the experiment. Groups of runs are named by what defines them ("the six
+`bestfit_offset` runs", "the six runs at spread reference times", "the three control runs") in
+place of the coined "handoff set", "sweep set" and "control set"; "fractional deficit δ" is now
+"relative shortfall s"; a row's "offset" is now its "largest arrival time after `tcoarse`". The
+user flagged the coined names as meaningless.
+

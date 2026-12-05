@@ -7,7 +7,7 @@ Usage:
 E1 (`rows_*.json`): figure 1, Δ against the row's offset (control set); figure 2, the same for the
 handoff and sweep sets; figure 3, δ against the offset (all sets), with Spearman's rank
 correlation over the handoff and sweep rows. E2 (`incoherent_*.json`): the same chain with Δ_inc
-and δ_inc against |τ_ref,d|. Also printed: the checks named in the designs (the handoff rows
+and δ_inc against |τ_ref,d|. Also printed: the checks named in the designs (the bestfit_offset rows
 against `three_routes.json`, the template differences, the E2 replica and bank/fresh numbers).
 """
 
@@ -29,6 +29,14 @@ THREE_ROUTES = Path(
     "bestfit_offset/three_routes.json"
 )
 COLORS = {"control": "#2a7f62", "handoff": "#c8553d", "sweep": "#3d6fc8"}
+# legend text: each group of runs named by what defines it (`events.json` keys are internal)
+LABELS = {
+    "control": "3 runs, reference within 2.4 ms of tcoarse",
+    "handoff": "6 runs of the bestfit_offset study",
+    "sweep": "6 runs at spread reference times",
+}
+X_ROW = "largest |arrival time − tcoarse| over detectors [ms]"
+X_REF = "|reference arrival time in the detector − tcoarse| [ms]"
 
 
 # ── Loading ──
@@ -81,7 +89,7 @@ def scatter(rows, xkey, ykey, sets, xlabel, ylabel, path, hline=None, title=None
     for s in sets:
         sel = [r for r in rows if r["set"] == s]
         ax.scatter([r[xkey] for r in sel], [r[ykey] for r in sel], s=14, alpha=0.8,
-                   color=COLORS[s], label=f"{s} ({len(sel)})")  # fmt: skip
+                   color=COLORS[s], label=f"{LABELS[s]} ({len(sel)} points)")  # fmt: skip
     if hline is not None:
         for y in hline:
             ax.axhline(y, color="0.5", lw=1, ls="--")
@@ -131,14 +139,16 @@ def main() -> int:
         rows = load_e1(a.e1)
         numbers["e1_commits"] = sorted({(r["commit"], r["dirty"]) for r in rows})
         t = a.tag
-        scatter(rows, "offset", "delta", ["control"], "offset of the row [ms]",
-                "Δ [nat]", a.figdir / f"e1_{t}_fig1_control.png", hline=[-0.5, 0.5])  # fmt: skip
-        scatter(rows, "offset", "delta", ["handoff", "sweep"], "offset of the row [ms]",
-                "Δ [nat]", a.figdir / f"e1_{t}_fig2_affected.png", hline=[-0.5, 0.5])  # fmt: skip
+        ylab = "dot-PE minus exact log-likelihood [nat]"
+        scatter(rows, "offset", "delta", ["control"], X_ROW, ylab,
+                a.figdir / f"e1_{t}_fig1_control.png", hline=[-0.5, 0.5])  # fmt: skip
+        scatter(rows, "offset", "delta", ["handoff", "sweep"], X_ROW, ylab,
+                a.figdir / f"e1_{t}_fig2_affected.png", hline=[-0.5, 0.5])  # fmt: skip
         rho, n = spearman(rows, "offset", "deficit")
-        scatter(rows, "offset", "deficit", ["control", "handoff", "sweep"],
-                "offset of the row [ms]", "δ", a.figdir / f"e1_{t}_fig3_deficit.png",
-                hline=[0.0], title=f"Spearman ρ(δ, offset), handoff+sweep: {rho:.2f} (n={n})")  # fmt: skip
+        scatter(rows, "offset", "deficit", ["control", "handoff", "sweep"], X_ROW,
+                "relative shortfall of (d|h), 1 − dot-PE / exact",
+                a.figdir / f"e1_{t}_fig3_deficit.png", hline=[0.0],
+                title=f"rank correlation over the 12 non-control runs: {rho:.2f} ({n} rows)")  # fmt: skip
         numbers["e1"] = {"delta": summarize(rows, "delta"),
                          "deficit": summarize(rows, "deficit"),
                          "offset": summarize(rows, "offset"),
@@ -164,14 +174,16 @@ def main() -> int:
     if a.e2:
         vals = load_e2(a.e2)
         t = a.tag
-        scatter(vals, "abs_tau", "delta_inc", ["control"], "|τ_ref,d| [ms]", "Δ_inc [nat]",
+        ylab2 = "dot-PE minus exact maximum log-likelihood [nat]"
+        scatter(vals, "abs_tau", "delta_inc", ["control"], X_REF, ylab2,
                 a.figdir / f"e2_{t}_fig1_control.png", hline=[-0.5, 0.5])  # fmt: skip
-        scatter(vals, "abs_tau", "delta_inc", ["handoff", "sweep"], "|τ_ref,d| [ms]",
-                "Δ_inc [nat]", a.figdir / f"e2_{t}_fig2_affected.png", hline=[-0.5, 0.5])  # fmt: skip
+        scatter(vals, "abs_tau", "delta_inc", ["handoff", "sweep"], X_REF, ylab2,
+                a.figdir / f"e2_{t}_fig2_affected.png", hline=[-0.5, 0.5])  # fmt: skip
         rho, n = spearman(vals, "abs_tau", "deficit_inc")
-        scatter(vals, "abs_tau", "deficit_inc", ["control", "handoff", "sweep"],
-                "|τ_ref,d| [ms]", "δ_inc", a.figdir / f"e2_{t}_fig3_deficit.png", hline=[0.0],
-                title=f"Spearman ρ(δ_inc, |τ_ref,d|), handoff+sweep: {rho:.2f} (n={n})")  # fmt: skip
+        scatter(vals, "abs_tau", "deficit_inc", ["control", "handoff", "sweep"], X_REF,
+                "relative shortfall of the maximum, 1 − dot-PE / exact",
+                a.figdir / f"e2_{t}_fig3_deficit.png", hline=[0.0],
+                title=f"rank correlation over the 12 non-control runs: {rho:.2f} ({n} points)")  # fmt: skip
         numbers["e2"] = {"delta_inc": summarize(vals, "delta_inc"),
                          "deficit_inc": summarize(vals, "deficit_inc"),
                          "spearman_deficit_tau": rho, "n_values": len(vals),

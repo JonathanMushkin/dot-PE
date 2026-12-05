@@ -1,7 +1,7 @@
 # E4 design: reruns with the fix
 
 Class: measurement of the fix's effect on two production runs, on the fix commit. Request: the
-handoff's acceptance tests 2 and 3. They are two yes/no questions. Both are kept in one design and
+request's acceptance tests 2 and 3 (`HANDOFF_dotpe_reference_time.md`). They are two yes/no questions. Both are kept in one design and
 one report, under separate headings, because the request states them as one acceptance step and
 they share the code and the setup (decision row in `../progress.md`).
 
@@ -126,3 +126,12 @@ python research/rb-reference-time/reruns/compare_runs.py \
 ```
 
 n_ess = 339 is production's min(`n_effective_i` 339.27, `n_effective_e` 1208.4), rounded down.
+
+## Note, 2026-12-05 (after results)
+
+Names only, no change to the experiment. Groups of runs are named by what defines them ("the six
+`bestfit_offset` runs", "the six runs at spread reference times", "the three control runs") in
+place of the coined "handoff set", "sweep set" and "control set"; "fractional deficit δ" is now
+"relative shortfall s"; a row's "offset" is now its "largest arrival time after `tcoarse`". The
+user flagged the coined names as meaningless.
+
