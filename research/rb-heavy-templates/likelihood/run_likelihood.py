@@ -155,7 +155,8 @@ def _recorded(f, *args, **kwargs):
         # XODE retries with a smaller tolerance on its own (waveLib `while not all_finite`,
         # precLib `resolution_flag`); a first attempt solves at rtol, 2 rtol and 4 rtol
         nominal = {call["rtol"] * m for m in (1, 2, 4)}
-        call["retried"] = any(not any(np.isclose(r, x) for x in nominal) for r in rtols)
+        call["retried"] = any(not any(np.isclose(r, x, rtol=1e-6, atol=0) for x in nominal)
+                              for r in rtols)
         call["cap_short"] = (call["solver"] == f"cap:{STEPS_CONV}"
                              and max(n_steps, default=0) < STEPS_CONV)
 
