@@ -8,44 +8,46 @@ How long does one IMRPhenomXODE call on a bank's frequency bins take, as a funct
 integration tolerance?
 
 This sets the cost of regenerating banks at a tighter tolerance, which `../xode-tolerance/`
-may recommend. No prediction: the request carries none.
+may point to. No prediction: the request carries none.
 
 ## Swept variable and fixed settings
 
 Swept: tol ∈ {1e-3, 1e-4, 1e-5, 1e-6}.
 
-Fixed: the bank's 378 frequency bins (bank_57's `fbin`, first bin 15 Hz), which is what bank
+Fixed: the bank's 378 frequency bins (each bank's `fbin`, first bin 15 Hz), which is what bank
 generation calls XODE with (`dot_pe/waveform_banks.py`, `get_waveform`); the waveform settings
-and the 800 templates of `../xode-tolerance/design.md`, as drawn (precessing) and with in-plane
-spins set to zero; one core (`OMP_NUM_THREADS` = 1, as set by `research/lsf_submit.py`).
+and the 800 templates of `../xode-tolerance/design.md`; one core (`OMP_NUM_THREADS` = 1, set by
+`research/lsf_submit.py`).
 
 ## Control
 
-The aligned-spin versions of the same templates. If their time also grows with the tolerance,
-the cost is not specific to the precession integration. Shown first.
+No control. Aligned-spin templates bypass the precession integration in XODE (`waveLib.py`,
+lines 224–260), so their time cannot depend on the tolerance.
 
 ## Measure
 
 t(tol): wall-clock time of one call of `compute_hplus_hcross_by_mode_xode` on the 378 bins,
 in seconds, measured with `time.perf_counter`.
 
-For each template, the four tolerances are timed back to back in one process, after one
-untimed call at tol 1e-3 for the same template (to load code and caches). The reported
-quantity per template is also the ratio t(tol) / t(1e-3), which removes the speed of the node.
+For each template, after one untimed call at tol 1e-3 for the same template (to load code and
+caches), the four tolerances are timed back to back in one process, in an order drawn at random
+per template (`default_rng(1)`). The cost ratio t(tol) / t(1e-3) of the same template removes
+the speed of the node.
 
 ## Glossary
 
-As in `../xode-tolerance/design.md` (IMRPhenomXODE, integration tolerance, template, in-plane
-spins), plus:
+As in `../xode-tolerance/design.md` (IMRPhenomXODE, integration tolerance, bank, template,
+in-plane spins, chip), plus:
 - t(tol): defined above, seconds per call.
 - cost ratio: t(tol) / t(1e-3) of the same template in the same process.
 
 ## Figure chain
 
-1. Control: for aligned-spin templates, how does the time per call change with the tolerance?
-   (t against tol, one point per template, colour by bank)
-2. The same for the templates as drawn (precessing), same axes.
-3. What is the median and 90th percentile of the cost ratio per bank at each tolerance?
+1. How does the time per call change with the tolerance? (t against tol, one point per
+   template, colour by bank)
+2. How much slower is each template at a tighter tolerance than at 1e-3? (cost ratio against
+   tol, one point per template, colour by bank)
+3. What are the median and 90th percentile of the cost ratio per bank at each tolerance?
    (summary of figure 2)
 
 ## Confounders
@@ -54,7 +56,10 @@ spins), plus:
   the primary quantity; absolute times are reported with the node name.
 - Warm-up: the first call of a process imports and compiles; the untimed call per template
   absorbs this.
-- Failures: a call returning NaN is timed and flagged; its time is reported separately.
+- Order: the tolerances are timed in a random order per template, so a drift in node load
+  during a template does not favour one tolerance.
+- Failures: a call that raises or returns non-finite values is timed and flagged; its time is
+  reported separately.
 
 ## Compute
 
