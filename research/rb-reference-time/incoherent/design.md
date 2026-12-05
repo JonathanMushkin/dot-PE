@@ -64,8 +64,9 @@ ones.
    The largest relative difference between this waveform at `fbin` and the bank's is written to
    the output.
 2. Per mode m and polarization p:
-   - (d|h_mp)(t) = 4 df Σ_f Re[ blued_strain(f) conj(h_mp(f) e^{−2πi f (t + tcoarse)}) ] / asd_drift²,
-     before the orbital-phase phasor;
+   - (d|h_mp)(t) = 4 df Σ_f blued_strain(f) conj(h_mp(f) e^{−2πi f t}) / asd_drift², complex, where
+     t is the grid time including `tcoarse`. The real part is taken after the orbital-phase
+     phasor, as in dot-PE;
    - (h_mp|h_m'p') = 4 df Σ_f h_mp conj(h_m'p') |wht_filter|² / asd_drift², with the off-diagonal
      mode pairs counted twice.
 3. These go through the remaining steps of `get_response_over_distance_and_lnlike`: the phasors
