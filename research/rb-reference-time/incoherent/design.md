@@ -12,15 +12,15 @@ maximum over the same time and orbital-phase grid, by more than 0.5 nat?
 ## Prediction (from the request)
 
 The incoherent stage builds its summary weights with the same `get_summary` and the same
-reference at `tcoarse`. Its time grid is centred on τ_ref,d (`inference.run_for_single_detector`).
+reference at `tcoarse`. Its time grid is centred on t_ref,d (`inference.run_for_single_detector`).
 
 1. Base commit: Δ_inc (defined below) is negative in the six `bestfit_offset` runs and the six
-   runs spanning 12 to 87 ms. The relative shortfall s_inc grows with |τ_ref,d|. In the
+   runs spanning 12 to 87 ms. The relative shortfall s_inc grows with |t_ref,d|. In the
    control runs, |Δ_inc| ≤ 0.5 nat.
 2. Fix commit: |Δ_inc| ≤ 0.5 nat for every (template, detector).
 
 Disproved if:
-- on the base commit, Spearman's rank correlation between s_inc and |τ_ref,d|, over all
+- on the base commit, Spearman's rank correlation between s_inc and |t_ref,d|, over all
   (template, detector) pairs of the six `bestfit_offset` runs and the six runs spanning 12 to 87 ms, is below 0.5;
 - on the base commit, any control pair has |Δ_inc| > 0.5 nat;
 - on the fix commit, any pair has |Δ_inc| > 0.5 nat;
@@ -46,7 +46,7 @@ so n_phi = 100 is used, and n_t = 128.
 the question.
 
 s_inc, dimensionless: the relative shortfall −Δ_inc / (exact maximum). It is the quantity whose
-dependence on |τ_ref,d| is tested, because Δ_inc scales with the SNR squared at a fixed fractional
+dependence on |t_ref,d| is tested, because Δ_inc scales with the SNR squared at a fixed fractional
 loss.
 
 ### dot-PE maximum
@@ -98,7 +98,7 @@ The same as E1, and in addition:
   coherent stage (`inference.collect_int_samples_from_single_detectors`).
 - Δ_inc: the dot-PE maximum minus the exact maximum, for one template in one detector, in nats.
 - s_inc: the relative shortfall −Δ_inc / exact maximum.
-- t grid: n_t = 128 times spaced by `event_data.times[1]`, centred on τ_ref,d + `tcoarse`
+- t grid: n_t = 128 times spaced by `event_data.times[1]`, centred on t_ref,d + `tcoarse`
   (`inference.run_for_single_detector`).
 - r: the detector response divided by the distance, the 2-vector over polarizations p that the
   incoherent stage maximizes over.
@@ -107,15 +107,15 @@ The same as E1, and in addition:
 - `blued_strain`, `wht_filter`, df: cogwheel `EventData`'s data divided by the PSD, its whitening
   filter, and its frequency resolution.
 - dt_i: the linear-free time shift of template i.
-- |τ_ref,d|: the distance in ms of detector d's reference arrival time from `tcoarse`; the centre of
+- |t_ref,d|: the distance in ms of detector d's reference arrival time from `tcoarse`; the centre of
   the incoherent time grid.
 
 ## Figure chain
 
-1. Control runs: is Δ_inc within 0.5 nat? Scatter of Δ_inc against |τ_ref,d|, one point per
+1. Control runs: is Δ_inc within 0.5 nat? Scatter of Δ_inc against |t_ref,d|, one point per
    (template, detector).
 2. Handoff and six runs spanning 12 to 87 mss: is Δ_inc below −0.5 nat? The same axes.
-3. All runs: does s_inc grow with |τ_ref,d|? Scatter of s_inc against |τ_ref,d|, with Spearman's
+3. All runs: does s_inc grow with |t_ref,d|? Scatter of s_inc against |t_ref,d|, with Spearman's
    rank correlation over the pairs of the six `bestfit_offset` runs and the six runs spanning 12 to 87 ms in the caption.
 
 The solution report has the same three figures on the fix commit.
@@ -126,7 +126,7 @@ The solution report has the same three figures on the fix commit.
    recorded. A template whose difference exceeds 1e-3 relative is reported as such, and kept.
 2. The exact maximum and the dot-PE maximum may be reached at different grid points. That is
    intended, since the measure compares maxima on the same grid.
-3. SNR: as in E1, the dependence on |τ_ref,d| is tested on s_inc.
+3. SNR: as in E1, the dependence on |t_ref,d| is tested on s_inc.
 
 ## Test code
 

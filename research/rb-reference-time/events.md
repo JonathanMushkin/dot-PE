@@ -1,6 +1,6 @@
-Pool: 295 production runs with samples, extrinsic samples and banks on disk. m is max over detectors of |tau_ref_d|, the reference arrival time in detector d after `tcoarse` (ms): the arrival time of the reference parameters `par_dic_0`.
+Pool: 295 production runs with samples, extrinsic samples and banks on disk. m is max over detectors of |t_ref_d|, the reference arrival time in detector d after `tcoarse` (ms): the arrival time of the reference parameters `par_dic_0`.
 
-| group of runs | event | run | m [ms] | tau_ref_d [ms] |
+| group of runs | event | run | m [ms] | t_ref_d [ms] |
 |---|---|---|---|---|
 | `bestfit_offset` study | GW240531_040326 | `artifacts/pe/dotpe/GW240531_040326/run_2` | 50.3 | H -50.3, L -47.7, V -43.6 |
 | `bestfit_offset` study | GW240930_123408 | `artifacts/pe/dotpe/GW240930_123408/run_2` | 59.3 | H -48.0, L -51.9, V -59.3 |

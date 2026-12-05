@@ -4,7 +4,7 @@
 The rules are fixed in `design.md` before any likelihood is computed. The pool is every
 production run that has a `samples.feather`, an `extrinsic_samples.feather`, and bank folders
 (from its `run_kwargs.json`) that still hold their waveforms. The run is chosen by its m,
-the largest |tau_ref_d| over detectors, in ms.
+the largest |t_ref_d| over detectors, in ms.
 
 1. The six runs of the `bestfit_offset` study (`three_routes.py`), whatever their m.
 2. The three control runs: the pool runs with the smallest m.
@@ -79,10 +79,10 @@ def write_md(chosen: dict, n_pool: int) -> None:
     """`events.md` from the chosen runs."""
     lines = [
         f"Pool: {n_pool} production runs with samples, extrinsic samples and banks on "
-        "disk. m is max over detectors of |tau_ref_d|, the reference arrival time in detector "
+        "disk. m is max over detectors of |t_ref_d|, the reference arrival time in detector "
         "d after `tcoarse` (ms): the arrival time of the reference parameters `par_dic_0`.",
         "",
-        "| group of runs | event | run | m [ms] | tau_ref_d [ms] |",
+        "| group of runs | event | run | m [ms] | t_ref_d [ms] |",
         "|---|---|---|---|---|",
     ]
     for ev, v in chosen.items():

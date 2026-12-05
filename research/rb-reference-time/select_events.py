@@ -6,7 +6,7 @@ For each event, the production rundir is the analysis repo's own choice
 plain JSON, nothing is written there) the script takes `par_dic_0`, `tgps` and the detector
 names, and computes per detector
 
-    tau_ref_d = par_dic_0["t_geocenter"] + time_delay_from_geocenter(d, ra, dec, tgps),
+    t_ref_d = par_dic_0["t_geocenter"] + time_delay_from_geocenter(d, ra, dec, tgps),
 
 the arrival time in detector d after `tcoarse` of the reference waveform's parameters
 (cogwheel's convention, `WaveformGenerator._get_shifts`).

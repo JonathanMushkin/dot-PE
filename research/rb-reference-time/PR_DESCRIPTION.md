@@ -1,12 +1,12 @@
 ## What
 
-`IntrinsicSampleProcessor.get_summary` built the relative-binning (d|h) summary weights from a reference waveform at `event_data.tcoarse`, with no arrival time. Relative binning interpolates the ratio r(f) = h(f)/h0(f) between bin frequencies. A template that arrives τ_d after `tcoarse` carries exp(−2πi f τ_d) in that ratio. With τ_d of tens of ms and bins up to 12 Hz wide, its phase turns by 2.5 to 4 rad across a bin, the spline cannot follow it, and (d|h) comes out low.
+`IntrinsicSampleProcessor.get_summary` built the relative-binning (d|h) summary weights from a reference waveform at `event_data.tcoarse`, with no arrival time. Relative binning interpolates the ratio r(f) = h(f)/h0(f) between bin frequencies. A template that arrives t_d after `tcoarse` carries exp(−2πi f t_d) in that ratio. With t_d of tens of ms and bins up to 12 Hz wide, its phase turns by 2.5 to 4 rad across a bin, the spline cannot follow it, and (d|h) comes out low.
 
 The fix places the reference of detector d at the arrival time of `par_dic_0` in that detector:
 
-    h0_d(f) = h0(f) · exp(−2πi f τ_ref,d),    τ_ref,d = t_geocenter,0 + delay_d(ra_0, dec_0)
+    h0_d(f) = h0(f) · exp(−2πi f t_ref,d),    t_ref,d = t_geocenter,0 + delay_d(ra_0, dec_0)
 
-so the ratio carries only τ_d − τ_ref,d, a few ms near the posterior. This is the convention of cogwheel's `RelativeBinningLikelihood`.
+so the ratio carries only t_d − t_ref,d, a few ms near the posterior. This is the convention of cogwheel's `RelativeBinningLikelihood`.
 
 - Only the (d|h) weights change. The (h|h) weights are bit-identical, because the factor cancels in h0 h0*. The template time shifts (`timeshift_dbe`) are unchanged, so stored `timeshift_dbe.npy` files stay valid.
 - New `get_reference_arrival_times()`. `get_summary(reference_arrival_times_d=None)` accepts explicit times; zeros reproduce the old reference.

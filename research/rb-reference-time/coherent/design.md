@@ -101,12 +101,12 @@ of `three_routes.py`), at 1 Mpc. This is the route of `three_routes.py`.
 - summary weights: `dh_weights_dmpb`, `hh_weights_dmppb` (`sample_processing.get_summary`).
 - reference waveform h0: the waveform at `par_dic_0` from which the summary weights are built.
 - `tcoarse`: `event_data.tcoarse`, the time of `tgps` within the data segment (cogwheel `EventData`).
-- τ_de: the arrival time of extrinsic sample e in detector d, after `tcoarse`:
+- t_de: the arrival time of extrinsic sample e in detector d, after `tcoarse`:
   t_geocenter_e + the geocentric delay of d at (lat_e, lon_e) (`compute_extrinsic_timeshift`).
-- τ_ref,d: the reference arrival time in detector d after `tcoarse`:
+- t_ref,d: the reference arrival time in detector d after `tcoarse`:
   `par_dic_0["t_geocenter"]` + `time_delay_from_geocenter(d, ra, dec, tgps)`.
-- m: the largest |τ_ref,d| over detectors of a run, in ms (`events.md`).
-- largest arrival time of a row: max_d |τ_de| in ms, the largest arrival-time distance from `tcoarse` over
+- m: the largest |t_ref,d| over detectors of a run, in ms (`events.md`).
+- largest arrival time of a row: max_d |t_de| in ms, the largest arrival-time distance from `tcoarse` over
   detectors.
 - standardized parameters: the physical parameters of a row after `inference.standardize_samples`.
 - D, drawn distance: the row's `d_luminosity` [Mpc], drawn by dot-PE's postprocessing from the
