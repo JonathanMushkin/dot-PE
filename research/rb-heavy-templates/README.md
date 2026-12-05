@@ -18,6 +18,22 @@ masses 127 and 20.6 and aligned spins 0.81. Unlike the other runs, where (h|h) a
 exact value to about 1e-3, here it is off by 0.3 to 1.1 %, and (d|h) by up to 12 %. The stored
 production log-likelihoods carry the same error.
 
+## Events to investigate for likelihood errors
+
+The controlled experiments of this folder use synthetic data; these events are checked against
+their outcome afterwards.
+
+1. GW231102_052214, o4a-pe-paper production `run_0`: described above.
+2. GW230608_205047, o4a-pe-paper production `run_3` (added on 2026-12-05 at the user's
+   request). In the IAS-prior corner plot of o4b-pe-paper
+   [`dev/priority_sampling/p5_seed_pool/review/corners/corner_GW230608_205047_IAS.png`](https://github.com/JonathanMushkin/o4b-pe-paper/blob/master/dev/priority_sampling/p5_seed_pool/review/corners/corner_GW230608_205047_IAS.png),
+   the dot-PE production log-likelihoods lie about 3 nat above cogwheel's, at similar
+   parameters, and the priority-sampling run lies between them. That page records a
+   production best fit of 60.6. Detector-frame chirp mass is about 55 solar masses.
+   Its reference arrival time is −49 ms (H) and −43 ms (L) from `tcoarse`. Before the
+   reference-time fix, that offset lowered dot-PE's log-likelihood, so it does not explain
+   values above cogwheel's.
+
 ## Related earlier findings
 
 o4b-pe-paper `.claude/progress.md`, 2026-09-27 to 2026-09-30: in the heavy, very-low mass-ratio
