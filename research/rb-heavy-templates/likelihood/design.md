@@ -61,6 +61,17 @@ Between the problem and the solution run, only the dot-PE code changes: the scri
 its commit is recorded. The script, templates, noise and settings stay the same. The script's
 SHA-256 hash is recorded and must be the same in both runs.
 
+The two checkouts:
+- problem: worktree `~/dot-pe-future-rbheavy-base` at 382f384 (XODE as released through
+  cogwheel: tolerance 1e-3, splines through the solver's steps);
+- solution: branch `fix/rb-heavy-templates` at the commit that adds `dot_pe/xode_settings.py`
+  (18deb5c) or a later one whose `git diff --stat 382f384.. -- dot_pe` lists only the fix's
+  files: the solver's dense output resampled at 800 points per integration interval, tolerance
+  1e-6, a solve that fails or exceeds 20000 right-hand-side evaluations repeated at a 10 times
+  looser tolerance up to 1e-3. These settings were chosen from explorations 165464–165688 only
+  (templates at positions 50–99, outside this set; `../progress.md`), before this experiment's
+  runs.
+
 Fixed:
 - data: detectors H and L, cogwheel's `asd_H_O3` and `asd_L_O3`, duration 120 s,
   20–1600 Hz (the O4a data start at 20 Hz), Gaussian noise with seed 1000 + 100 b + k for the
@@ -105,9 +116,13 @@ out of figures 1 and 2 and counted by number.
   as in `../xode-tolerance/design.md`.
 - solver step cap K: XODE's ODE solver (`scipy.integrate.solve_ivp`) limited to steps of at most
   1/K of each integration interval, so at least K steps; XODE fits the precession angles with
-  splines through these steps (`dot_pe/xode_settings.py`).
-- converged waveform: XODE at tolerance 1e-7 with K = K_c (fixed under "Notes"), set by the
-  script for the signal call only.
+  splines through these steps.
+- resampled output: the fix's alternative to a step cap (`dot_pe/xode_settings.py`): the solver
+  takes its own steps, and its dense output is evaluated at evenly spaced points before XODE
+  fits its splines.
+- converged waveform: XODE at tolerance 1e-7 with K = K_c = 1600, set by the script for the
+  signal call only; if an ODE solve fails at 1e-7 (seen for near-maximal spins), at 1e-6 with
+  the same cap, recorded as `conv_tol`.
 - bank waveform: the template at the bins as dot-PE generates it for a bank
   (`dot_pe/waveform_banks.py`, `get_waveform`), with dot-PE's XODE settings: before the fix,
   tolerance 1e-3 and no step cap; after it, the fix's settings (under "Swept variable and fixed
@@ -203,3 +218,14 @@ jobs at once. Outputs under `artifacts/research/rb-heavy-templates/likelihood/<p
   script's own cap, signal only); ε_det measured in the script; step cap and solver steps
   recorded per call; `--dotpe` selects the checkout. The problem run is repeated with the
   revised script on a checkout without the fix.
+- 2026-12-06 01:45, K_c and the fix's settings, from explorations on templates outside this set
+  (`../progress.md`): 1e-7 with K = 1600 against K = 3200 differs by at most 2e-4 (jobs
+  165494–165501), meeting the rule ε_conv ≤ 1e-3 (ρ ε_conv ≤ 0.02 nat), so K_c = 1600. At 1e-7
+  XODE's solver fails for some near-maximal spins and returns a finite wrong waveform
+  (job 165581); the script records each solve's success and falls back to 1e-6 (1e-6 with
+  K = 800 against 1e-7 with K = 3200: at most 1.5e-3). The fix's settings are given under
+  "Swept variable and fixed settings"; resampling at 800 points with 1e-6 gave at most 6e-4
+  (f_ref below f_ISCO) and 1.9e-3 (above) at 0.021 s per bins call (jobs 165555–165562),
+  and the retry at a looser tolerance removes the stalls of jobs 165650 and 165656. Seven of
+  400 exploration templates change by 0.3–0.9 between 1e-6 and 1e-7 under any cap; the fix
+  does not remove this, and such templates are expected among the solution run's |Δ| > 1.

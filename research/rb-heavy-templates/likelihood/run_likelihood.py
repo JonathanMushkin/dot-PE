@@ -62,6 +62,7 @@ from dot_pe.waveform_banks import get_waveform  # noqa: E402
 N_TEMPLATES = 50
 SNR = 20.0
 TOL_CONV = 1e-7
+TOL_CONV_FALLBACK = 1e-6  # if an ODE solve at TOL_CONV fails (near-maximal spins)
 STEPS_CONV = 1600  # solver steps per interval for the converged signal
 EVAL_LIMIT_S = 1200
 EXTRINSIC = {"ra": 1.0, "dec": 0.3, "psi": 0.5, "t_geocenter": 0.0, "phi_ref": 0.0}
@@ -103,12 +104,12 @@ def solver_label() -> str | None:
 
 
 @contextlib.contextmanager
-def converged_solver():
-    """XODE at TOL_CONV with STEPS_CONV for the block, then the settings dot-PE runs with."""
+def converged_solver(tol: float = TOL_CONV):
+    """XODE at `tol` with STEPS_CONV for the block, then the settings dot-PE runs with."""
     saved = precLib.integ
     precLib.integ = _INTEG_CONV
     try:
-        with xode_tolerance(TOL_CONV):
+        with xode_tolerance(tol):
             yield
     finally:
         precLib.integ = saved
@@ -246,9 +247,14 @@ def evaluate(bank_cfg: dict, intr: dict, seed: int, signal_kind: str) -> dict:
     h1 = np.zeros_like(ed.strain)
     CALLS.clear()
     eps_det, eps_calls, eps_failed = None, [], None
+    conv_tol = None
     if signal_kind == "converged":
-        h1 = signal_from_bin(converged_solver())
-        signal_calls = list(CALLS)
+        for conv_tol in (TOL_CONV, TOL_CONV_FALLBACK):
+            CALLS.clear()
+            h1 = signal_from_bin(converged_solver(conv_tol))
+            signal_calls = list(CALLS)
+            if all(ok for c in signal_calls for ok in c["solver_success"]):
+                break
         if template_calls:
             CALLS.clear()
             try:
@@ -295,7 +301,7 @@ def evaluate(bank_cfg: dict, intr: dict, seed: int, signal_kind: str) -> dict:
            "dotpe": {"d_h_1Mpc": dh_rb, "h_h_1Mpc": hh_rb, "lnl": lnl(dh_rb, hh_rb)},
            "exact": {"d_h_1Mpc": dh_x, "h_h_1Mpc": hh_x, "lnl": lnl(dh_x, hh_x)},
            "delta": lnl(dh_rb, hh_rb) - lnl(dh_x, hh_x),
-           "eps_det": eps_det, "eps_failed": eps_failed,
+           "eps_det": eps_det, "eps_failed": eps_failed, "conv_tol": conv_tol,
            "signal_calls": signal_calls, "template_calls": template_calls,
            "eps_calls": eps_calls}  # fmt: skip
 
@@ -314,7 +320,7 @@ def evaluate(bank_cfg: dict, intr: dict, seed: int, signal_kind: str) -> dict:
         # finite but wrong waveform (2026-12-06, tolerance 1e-7, near-maximal spins)
         out["failed"] = "ODE solver failed in the converged signal"
     elif signal_kind == "converged" and settings(signal_calls) != {
-            (TOL_CONV, TOL_CONV, float(ed.frequencies[from_bin][0]), f"cap:{STEPS_CONV}")}:
+            (conv_tol, conv_tol, float(ed.frequencies[from_bin][0]), f"cap:{STEPS_CONV}")}:
         out["failed"] = "signal not at the converged settings"
     elif "unknown" in {c["solver"]
                        for c in signal_calls + template_calls + eps_calls}:
