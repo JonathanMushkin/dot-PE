@@ -84,16 +84,21 @@ _INTEG_CONV.__dict__.update(vars(scipy.integrate))
 _INTEG_CONV.solve_ivp = _solve_ivp_conv
 
 
-def steps_per_interval() -> int | str | None:
-    """Step cap of the XODE solver now installed: None for XODE as released."""
+def solver_label() -> str | None:
+    """XODE solver now installed: None for XODE as released, "cap:<K>" for this script's
+    converged signal, "dotpe:<settings>" for dot-PE's (`dot_pe.xode_settings`), else
+    "unknown"."""
     integ = precLib.integ
     if integ is scipy.integrate:
         return None
     if integ is _INTEG_CONV:
-        return STEPS_CONV
+        return f"cap:{STEPS_CONV}"
     settings = getattr(dot_pe, "xode_settings", None)
-    if settings is not None and integ is settings._integ_capped:
-        return settings.get_xode_settings()["steps_per_interval"]
+    if settings is not None and any(integ is v for v in vars(settings).values()
+                                    if isinstance(v, types.ModuleType)):
+        cfg = settings.get_xode_settings()
+        return "dotpe:" + ",".join(f"{k}={v}" for k, v in sorted(cfg.items())
+                                   if k not in ("atol", "rtol"))
     return "unknown"
 
 
@@ -118,19 +123,20 @@ _ORIGINAL = waveform.APPROXIMANTS["IMRPhenomXODE"]
 def _recorded(f, *args, **kwargs):
     """The XODE call, recorded with its settings and its number of solver steps."""
     installed = precLib.integ
-    n_steps = []
+    n_steps, success = [], []
 
     def counted(*a, **kw):
         sol = installed.solve_ivp(*a, **kw)
         n_steps.append(len(sol.t))
+        success.append(bool(sol.success))
         return sol
 
     proxy = types.ModuleType("integ_counted")
     proxy.__dict__.update(vars(installed))
     proxy.solve_ivp = counted
     call = {"f0": float(f[0]), "n_f": int(len(f)), "atol": xode.CONFIG["atol"],
-            "rtol": xode.CONFIG["rtol"], "steps_per_interval": steps_per_interval(),
-            "n_steps": n_steps}  # fmt: skip
+            "rtol": xode.CONFIG["rtol"], "solver": solver_label(),
+            "n_steps": n_steps, "solver_success": success}  # fmt: skip
     CALLS.append(call)
     precLib.integ = proxy
     try:
@@ -140,8 +146,8 @@ def _recorded(f, *args, **kwargs):
         # XODE retries with a smaller tolerance on its own (waveLib `while not all_finite`,
         # precLib `resolution_flag`); one attempt makes at most 3 solve_ivp calls
         call["retried"] = len(n_steps) > 3
-        k = call["steps_per_interval"]
-        call["cap_short"] = isinstance(k, int) and max(n_steps, default=0) < k
+        call["cap_short"] = (call["solver"] == f"cap:{STEPS_CONV}"
+                             and max(n_steps, default=0) < STEPS_CONV)
 
 
 waveform.APPROXIMANTS["IMRPhenomXODE"] = _ORIGINAL._replace(
@@ -290,7 +296,7 @@ def evaluate(bank_cfg: dict, intr: dict, seed: int, signal_kind: str) -> dict:
            "eps_calls": eps_calls}  # fmt: skip
 
     def settings(calls: list[dict]) -> set:
-        return {(c["atol"], c["rtol"], c["f0"], c["steps_per_interval"]) for c in calls}
+        return {(c["atol"], c["rtol"], c["f0"], c["solver"]) for c in calls}
 
     if not np.isfinite(out["delta"]):
         out["failed"] = "non-finite"
@@ -298,10 +304,15 @@ def evaluate(bank_cfg: dict, intr: dict, seed: int, signal_kind: str) -> dict:
         out["failed"] = "XODE call not recorded"
     elif signal_kind == "bank" and settings(signal_calls) != settings(template_calls):
         out["failed"] = "control signal differs from the template's XODE settings or start"
+    elif signal_kind == "converged" and not all(
+            ok for c in signal_calls for ok in c["solver_success"]):
+        # XODE does not check the solver's status; a failed integration can give a
+        # finite but wrong waveform (2026-12-06, tolerance 1e-7, near-maximal spins)
+        out["failed"] = "ODE solver failed in the converged signal"
     elif signal_kind == "converged" and settings(signal_calls) != {
-            (TOL_CONV, TOL_CONV, float(ed.frequencies[from_bin][0]), STEPS_CONV)}:
+            (TOL_CONV, TOL_CONV, float(ed.frequencies[from_bin][0]), f"cap:{STEPS_CONV}")}:
         out["failed"] = "signal not at the converged settings"
-    elif "unknown" in {c["steps_per_interval"]
+    elif "unknown" in {c["solver"]
                        for c in signal_calls + template_calls + eps_calls}:
         out["failed"] = "XODE step cap not identified"
     if eps_calls and settings(eps_calls) != settings(template_calls):
@@ -341,7 +352,7 @@ def main() -> int:
               "script_commit": subprocess.run(["git", "-C", str(HERE), "rev-parse", "HEAD"],
                                               capture_output=True, text=True).stdout.strip(),
               "xode_tolerance_at_start": [xode.CONFIG["atol"], xode.CONFIG["rtol"]],
-              "xode_steps_per_interval_at_start": steps_per_interval(),
+              "xode_solver_at_start": solver_label(),
               "cogwheel": [getattr(cogwheel, "__version__", "?"), cogwheel.__file__],
               "script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
               "run_tolerance_sha256": hashlib.sha256(
