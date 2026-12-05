@@ -111,7 +111,8 @@ def main() -> int:
                               if k not in ("atol", "rtol")}}  # fmt: skip
     a.out.mkdir(parents=True, exist_ok=True)
     path = a.out / f"{a.bank}_{a.first}-{a.last}.jsonl"
-    path.write_text(json.dumps({"header": header}) + "\n")
+    with path.open("a") as fh:  # a resubmitted chunk keeps the templates already written
+        fh.write(json.dumps({"header": header}) + "\n")
     t_start = time.time()
     for n, i in enumerate(idx):
         par = {k: float(bank.iloc[i][k]) for k in INTR} | FIXED

@@ -52,10 +52,12 @@ o4a-pe-paper banks, read only:
 | `low_q_bank_57` | 37.5–175 | 0.14–0.37 |
 | `very_low_q_bank_57` | 37.5–175 | 0.05–0.14 |
 
-800 templates. The six chirp-mass banks are spread over the o4a range from the lightest bank
-whose signals fit the 120 s grid from 15 Hz (bank_47; lighter banks last longer than 120 s) to
-the heaviest; the two low mass-ratio banks are those of GW231102_052214's templates. The
-remaining banks fall between these chirp-mass ranges.
+800 templates. The six chirp-mass banks run from bank_47 to the heaviest bank, bank_58; the
+two low mass-ratio banks are those of GW231102_052214's templates. Banks lighter than bank_47
+(chirp mass 2.0–4.5: bank_1, 21–27, 40, 41) are left out to keep the run to eight 1-core jobs;
+their signals are longer and the pilot timed only bank_47 and bank_57. bank_1 also lasts longer
+than the 120 s grid from 15 Hz. The low mass-ratio variants of the other chirp-mass banks are
+not sampled.
 
 ## Control
 
@@ -91,7 +93,10 @@ Resolution: ε(1e-6, 20 Hz) against the converged waveform is recorded for every
 Differences below that value are not distinguished.
 
 A template whose XODE call raises an error or returns non-finite values at some setting is
-counted as a failure for that setting and reported by number; it is not dropped silently.
+counted as a failure for that setting and reported by number; it is not dropped silently. A
+template whose converged waveform fails is excluded from every fraction, and the number of such
+templates per bank is reported with figure 3. A template that fails at one setting is excluded
+from that setting's fraction and reported by number.
 
 ## Glossary
 
