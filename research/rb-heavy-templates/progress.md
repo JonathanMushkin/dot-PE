@@ -30,3 +30,6 @@ Branch `fix/rb-heavy-templates`, from `fix/rb-reference-time` df563d2 (the refer
 | 2026-12-05 21:41 | Review | Second pass (commit 5734514): all 12 first-pass findings resolved; 4 minor (bank-selection reason wrong, failure counting for figure 3, pilot rows lacked wall time and memory, chunk file truncated on resubmission), all fixed in the next commit. |
 | 2026-12-05 21:42 | Approval | `xode-tolerance/design.md` and `xode-cost/design.md` approved: reviewer APPROVE, minor findings resolved. No result of these experiments exists before this row (the pilot used seed 99, other templates). |
 | 2026-12-05 21:43 | Jobs 163852–163859 | `xode-tolerance/run_tolerance.py`, one per bank (bank_47, 52, 55, 56, 57, 58, low_q_bank_57, very_low_q_bank_57), 100 templates each, seed 0, 1 core, 8 GB, 120 min, commit 8140bdc. |
+| 2026-12-05 21:43 | Jobs 163852–163856 done | bank_47, 52, 55, 56, 57: 100 templates each, 565–800 s, done successfully. |
+| 2026-12-05 22:38 | Jobs 163857–163859 stopped | bank_58 (4 templates written), low_q_bank_57 (0), very_low_q_bank_57 (12) stalled ~55 min on one template each (XODE's retry loop). Killed with `bkill`; no leftover processes (`ps`). |
+| 2026-12-05 22:39 | Jobs 164179–164181 | Resumed from the stalled template (`--first` 4, 0, 12) with a 300 s limit per XODE call (dated note in design), physics-medium, 720 min. |
