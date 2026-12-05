@@ -71,7 +71,7 @@ The report states |Δ| at the two prior edges for each run, in a table.
 ## Note, 2026-12-05 (after results)
 
 Names only, no change to the experiment. Groups of runs are named by what defines them ("the six
-`bestfit_offset` runs", "the six runs at spread reference times", "the three control runs") in
+`bestfit_offset` runs", "the six runs spanning 12 to 87 ms", "the three control runs") in
 place of the coined "handoff set", "sweep set" and "control set"; "fractional deficit δ" is now
 "relative shortfall s"; a row's "offset" is now its "largest arrival time after `tcoarse`". The
 user flagged the coined names as meaningless.

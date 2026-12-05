@@ -15,14 +15,13 @@ The incoherent stage builds its summary weights with the same `get_summary` and 
 reference at `tcoarse`. Its time grid is centred on τ_ref,d (`inference.run_for_single_detector`).
 
 1. Base commit: Δ_inc (defined below) is negative in the six `bestfit_offset` runs and the six
-   runs at spread reference times. The relative shortfall s_inc grows with |τ_ref,d|. In the
+   runs spanning 12 to 87 ms. The relative shortfall s_inc grows with |τ_ref,d|. In the
    three control runs, |Δ_inc| ≤ 0.5 nat.
 2. Fix commit: |Δ_inc| ≤ 0.5 nat for every (template, detector).
 
 Disproved if:
 - on the base commit, Spearman's rank correlation between s_inc and |τ_ref,d|, over all
-  (template, detector) pairs of the six `bestfit_offset` runs and the six runs at spread
-  reference times, is below 0.5;
+  (template, detector) pairs of the six `bestfit_offset` runs and the six runs spanning 12 to 87 ms, is below 0.5;
 - on the base commit, any control pair has |Δ_inc| > 0.5 nat;
 - on the fix commit, any pair has |Δ_inc| > 0.5 nat;
 - a control value moves by more than 0.2 nat between the commits.
@@ -115,9 +114,9 @@ The same as E1, and in addition:
 
 1. Three control runs: is Δ_inc within 0.5 nat? Scatter of Δ_inc against |τ_ref,d|, one point per
    (template, detector).
-2. Handoff and six runs at spread reference timess: is Δ_inc below −0.5 nat? The same axes.
+2. Handoff and six runs spanning 12 to 87 mss: is Δ_inc below −0.5 nat? The same axes.
 3. All runs: does s_inc grow with |τ_ref,d|? Scatter of s_inc against |τ_ref,d|, with Spearman's
-   rank correlation over the pairs of the six `bestfit_offset` runs and the six runs at spread reference times in the caption.
+   rank correlation over the pairs of the six `bestfit_offset` runs and the six runs spanning 12 to 87 ms in the caption.
 
 The solution report has the same three figures on the fix commit.
 
@@ -137,7 +136,7 @@ from E1's `rows_<event>.json` in `--rows`; only (bank, i) are used. One 1-core L
 ## Note, 2026-12-05 (after results)
 
 Names only, no change to the experiment. Groups of runs are named by what defines them ("the six
-`bestfit_offset` runs", "the six runs at spread reference times", "the three control runs") in
+`bestfit_offset` runs", "the six runs spanning 12 to 87 ms", "the three control runs") in
 place of the coined "handoff set", "sweep set" and "control set"; "fractional deficit δ" is now
 "relative shortfall s"; a row's "offset" is now its "largest arrival time after `tcoarse`". The
 user flagged the coined names as meaningless.

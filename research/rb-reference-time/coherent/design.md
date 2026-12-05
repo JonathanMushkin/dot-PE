@@ -11,7 +11,7 @@ log-likelihood at the same parameters, by more than 0.5 nat?
 
 ## Prediction (from the request)
 
-1. Base commit: in the six `bestfit_offset` runs and the six runs at spread reference times, the
+1. Base commit: in the six `bestfit_offset` runs and the six runs spanning 12 to 87 ms, the
    log-likelihood error Δ (defined below) is negative, from about −0.25 to −9 nats. The relative
    shortfall s of (d|h) (defined below; the request's "1 to 6 %") grows with the row's largest
    arrival time after `tcoarse` over detectors. In the three control runs, |Δ| ≤ 0.5 nat.
@@ -20,7 +20,7 @@ log-likelihood at the same parameters, by more than 0.5 nat?
 
 Disproved if:
 - on the base commit, Spearman's rank correlation between s and that arrival time, over all rows
-  of the six `bestfit_offset` runs and the six runs at spread reference times, is below 0.5;
+  of the six `bestfit_offset` runs and the six runs spanning 12 to 87 ms, is below 0.5;
 - on the base commit, any row of the three control runs has |Δ| > 0.5 nat;
 - on the fix commit, any row has |Δ| > 0.5 nat;
 - on the fix commit, the Δ of any row of the three control runs moves by more than 0.2 nat from
@@ -37,7 +37,7 @@ fix must not change the result. It comes first in every figure.
 Events: `events.json` (rules in `../choose_events.py`, fixed before any likelihood was computed):
 1. six `bestfit_offset` runs: the six runs of the request;
 2. three control runs: the three runs with the smallest m;
-3. six runs at spread reference times: six runs at the quantiles 1/6, ..., 6/6 of m.
+3. six runs spanning 12 to 87 ms: six runs at the quantiles 1/6, ..., 6/6 of m.
 
 Rows per run, from its production `samples.feather`:
 1. the row with the largest `ln_posterior`;
@@ -130,7 +130,7 @@ of `three_routes.py`), at 1 Mpc. This is the route of `three_routes.py`.
 2. The other twelve runs: is Δ below −0.5 nat? The same axes, colored by group of runs.
 3. All runs: does s grow with the arrival time? Scatter of s against the row's largest arrival
    time, with Spearman's
-   rank correlation over the rows of the six `bestfit_offset` runs and the six runs at spread reference times in the caption.
+   rank correlation over the rows of the six `bestfit_offset` runs and the six runs spanning 12 to 87 ms in the caption.
 
 The solution report has the same three figures on the fix commit.
 
@@ -161,7 +161,7 @@ directory of those files.
 ## Note, 2026-12-05 (after results)
 
 Names only, no change to the experiment. Groups of runs are named by what defines them ("the six
-`bestfit_offset` runs", "the six runs at spread reference times", "the three control runs") in
+`bestfit_offset` runs", "the six runs spanning 12 to 87 ms", "the three control runs") in
 place of the coined "handoff set", "sweep set" and "control set"; "fractional deficit δ" is now
 "relative shortfall s"; a row's "offset" is now its "largest arrival time after `tcoarse`". The
 user flagged the coined names as meaningless.

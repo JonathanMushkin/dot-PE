@@ -33,7 +33,7 @@ COLORS = {"control": "#2a7f62", "handoff": "#c8553d", "sweep": "#3d6fc8"}
 LABELS = {
     "control": "3 runs, reference within 2.4 ms of tcoarse",
     "handoff": "6 runs of the bestfit_offset study",
-    "sweep": "6 runs at spread reference times",
+    "sweep": "6 runs spanning 12-87 ms",
 }
 X_ROW = "largest |arrival time − tcoarse| over detectors [ms]"
 X_REF = "|reference arrival time in the detector − tcoarse| [ms]"
@@ -83,13 +83,14 @@ def load_e2(d: Path) -> list[dict]:
 # ── Figures ──
 
 
-def scatter(rows, xkey, ykey, sets, xlabel, ylabel, path, hline=None, title=None):
+def scatter(rows, xkey, ykey, sets, xlabel, ylabel, path, hline=None, title=None,
+            unit="samples"):
     """Scatter of `ykey` against `xkey` for the given sets, one color per set."""
     fig, ax = plt.subplots(figsize=(6.4, 4.2))
     for s in sets:
         sel = [r for r in rows if r["set"] == s]
         ax.scatter([r[xkey] for r in sel], [r[ykey] for r in sel], s=14, alpha=0.8,
-                   color=COLORS[s], label=f"{LABELS[s]} ({len(sel)} points)")  # fmt: skip
+                   color=COLORS[s], label=f"{LABELS[s]} ({len(sel)} {unit})")  # fmt: skip
     if hline is not None:
         for y in hline:
             ax.axhline(y, color="0.5", lw=1, ls="--")
@@ -147,8 +148,8 @@ def main() -> int:
         rho, n = spearman(rows, "offset", "deficit")
         scatter(rows, "offset", "deficit", ["control", "handoff", "sweep"], X_ROW,
                 "relative shortfall of (d|h), 1 − dot-PE / exact",
-                a.figdir / f"e1_{t}_fig3_deficit.png", hline=[0.0],
-                title=f"rank correlation over the 12 non-control runs: {rho:.2f} ({n} rows)")  # fmt: skip
+                a.figdir / f"e1_{t}_fig3_shortfall.png", hline=[0.0],
+                title=f"rank correlation over the 12 non-control runs: {rho:.2f} ({n} samples)")  # fmt: skip
         numbers["e1"] = {"delta": summarize(rows, "delta"),
                          "deficit": summarize(rows, "deficit"),
                          "offset": summarize(rows, "offset"),
@@ -176,14 +177,17 @@ def main() -> int:
         t = a.tag
         ylab2 = "dot-PE minus exact maximum log-likelihood [nat]"
         scatter(vals, "abs_tau", "delta_inc", ["control"], X_REF, ylab2,
-                a.figdir / f"e2_{t}_fig1_control.png", hline=[-0.5, 0.5])  # fmt: skip
+                a.figdir / f"e2_{t}_fig1_control.png", hline=[-0.5, 0.5],
+                unit="combinations")  # fmt: skip
         scatter(vals, "abs_tau", "delta_inc", ["handoff", "sweep"], X_REF, ylab2,
-                a.figdir / f"e2_{t}_fig2_affected.png", hline=[-0.5, 0.5])  # fmt: skip
+                a.figdir / f"e2_{t}_fig2_affected.png", hline=[-0.5, 0.5],
+                unit="combinations")  # fmt: skip
         rho, n = spearman(vals, "abs_tau", "deficit_inc")
         scatter(vals, "abs_tau", "deficit_inc", ["control", "handoff", "sweep"], X_REF,
                 "relative shortfall of the maximum, 1 − dot-PE / exact",
-                a.figdir / f"e2_{t}_fig3_deficit.png", hline=[0.0],
-                title=f"rank correlation over the 12 non-control runs: {rho:.2f} ({n} points)")  # fmt: skip
+                a.figdir / f"e2_{t}_fig3_shortfall.png", hline=[0.0],
+                title=f"rank correlation over the 12 non-control runs: {rho:.2f} ({n} combinations)",
+                unit="combinations")  # fmt: skip
         numbers["e2"] = {"delta_inc": summarize(vals, "delta_inc"),
                          "deficit_inc": summarize(vals, "deficit_inc"),
                          "spearman_deficit_tau": rho, "n_values": len(vals),

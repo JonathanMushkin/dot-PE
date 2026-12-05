@@ -28,7 +28,7 @@ def main() -> int:
         for (ev, r), c in zip(data["runs"].items(), COLORS):
             x = [q["arrival_minus_ref_ms"] for q in r["curve"]]
             ax.plot(x, [q[key] for q in r["curve"]], "-o", ms=3, lw=1.5, color=c,
-                    label=f"{ev} (reference detector {r['ref_det']})")  # fmt: skip
+                    label=f"{ev} (prior's detector {r['ref_det']})")  # fmt: skip
             idx = r["detectors"].index(r["ref_det"])
             centre = 1e3 * r["t0_refdet"] - r["tau_ref_ms"][idx]
             for edge in (centre - 1e3 * r["dt0"], centre + 1e3 * r["dt0"]):
@@ -37,7 +37,7 @@ def main() -> int:
             for y in (-0.5, 0.5):
                 ax.axhline(y, color="0.5", lw=1, ls="--")
         ax.set_xlabel(
-            "arrival time in the prior's reference detector, relative to the reference waveform's [ms]"
+            "arrival time − reference arrival time, in the prior's detector [ms]"
         )
         ax.set_ylabel(ylabel)
         ax.grid(alpha=0.3)
@@ -46,7 +46,8 @@ def main() -> int:
         fig.savefig(figdir / f"e3_{name}.png", dpi=130)
         plt.close(fig)
     rows = ["| run | prior edge | arrival time relative to the reference, reference detector [ms] | "
-            "largest over detectors [ms] | dot-PE minus exact log-likelihood [nat] | "
+            "largest |arrival time − reference arrival time| over detectors [ms] | "
+            "dot-PE minus exact log-likelihood [nat] | "
             "exact log-likelihood [nat] |",
             "|---|---|---|---|---|---|"]  # fmt: skip
     for ev, r in data["runs"].items():
