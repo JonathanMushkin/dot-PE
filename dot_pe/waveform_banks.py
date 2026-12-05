@@ -16,7 +16,7 @@ from tqdm import tqdm
 from cogwheel import data, waveform
 from cogwheel.utils import mkdirs
 
-from . import config
+from . import config, xode_settings
 from .utils import (
     harmonic_modes_to_json,
     setup_logger,
@@ -345,6 +345,8 @@ def create_waveform_bank_from_samples(
         config_dict["harmonic_modes"] = harmonic_modes_to_json(wfg.harmonic_modes)
         config_dict["m_arr"] = wfg.m_arr.tolist()
         config_dict["blocksize"] = blocksize
+        if approximant == "IMRPhenomXODE":
+            config_dict["xode_settings"] = xode_settings.get_xode_settings()
 
         with open(bank_config_path, "w", encoding="utf-8") as fp:
             json.dump(config_dict, fp, indent=4)

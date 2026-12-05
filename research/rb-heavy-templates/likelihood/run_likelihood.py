@@ -138,11 +138,15 @@ def _recorded(f, *args, **kwargs):
             "rtol": xode.CONFIG["rtol"], "solver": solver_label(),
             "n_steps": n_steps, "solver_success": success}  # fmt: skip
     CALLS.append(call)
+    settings = getattr(dot_pe, "xode_settings", None)
+    fallbacks = getattr(settings, "get_fallback_count", lambda: 0)
+    before = fallbacks()
     precLib.integ = proxy
     try:
         return _ORIGINAL.hplus_hcross_by_mode_func(f, *args, **kwargs)
     finally:
         precLib.integ = installed
+        call["fallbacks"] = fallbacks() - before  # dot-PE's looser-tolerance repeats
         # XODE retries with a smaller tolerance on its own (waveLib `while not all_finite`,
         # precLib `resolution_flag`); one attempt makes at most 3 solve_ivp calls
         call["retried"] = len(n_steps) > 3

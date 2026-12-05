@@ -434,7 +434,49 @@ def validate_bank_configs(bank_paths: List[Path]) -> Dict:
             error_msg = "Bank config validation failed:\n" + "\n".join(errors)
             raise ValueError(error_msg)
 
+    for bank_path, config in zip(bank_paths, configs):
+        warn_xode_settings(config, bank_path)
+
     return ref_config
+
+
+def warn_xode_settings(bank_config: Dict, bank_path: Union[str, Path] = "") -> None:
+    """
+    Warn when an IMRPhenomXODE bank was generated with other XODE settings than
+    those now in effect (``dot_pe.xode_settings``).
+
+    Banks generated before ``dot_pe.xode_settings`` have no ``xode_settings`` entry;
+    their precessing waveforms can differ from the current ones by up to order 1
+    (``research/rb-heavy-templates/``).
+
+    Parameters
+    ----------
+    bank_config : Dict
+        Contents of ``bank_config.json``.
+    bank_path : str or Path, optional
+        Bank folder, for the message.
+    """
+    if bank_config.get("approximant") != "IMRPhenomXODE":
+        return
+    from .xode_settings import get_xode_settings
+
+    current = get_xode_settings()
+    stored = bank_config.get("xode_settings")
+    if stored is None:
+        logging.getLogger(__name__).warning(
+            "Bank %s has no xode_settings: generated with IMRPhenomXODE as "
+            "released; its precessing waveforms can differ from the current ones "
+            "(now %s). Regenerate the bank.",
+            bank_path,
+            current,
+        )
+    elif stored != current:
+        logging.getLogger(__name__).warning(
+            "Bank %s was generated with xode_settings %s; now %s.",
+            bank_path,
+            stored,
+            current,
+        )
 
 
 def parse_bank_folders(
