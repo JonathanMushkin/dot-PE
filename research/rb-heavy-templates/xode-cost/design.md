@@ -64,3 +64,11 @@ in-plane spins, chip), plus:
 ## Compute
 
 Recorded by the jobs of `../xode-tolerance/` (same script, same templates).
+- 2026-12-06 01:55, after all results: the reference of this measurement, XODE as released at
+  tolerance 1e-6, is not converged. Explorations 165461–165562 (`../explore/xode_max_step.py`,
+  `../progress.md`) show it differs from step-capped waveforms by up to 7 %, and that XODE's
+  error is set by the few solver steps through which it fits the precession angles, more than
+  by the tolerance. ε here is therefore the distance to another unconverged waveform, and the
+  question "which tolerance?" no longer decides the fix. The data are kept; no report is
+  written from them. The fix's waveform error and cost are measured instead by
+  `../explore/fix_check.py` (jobs 165681–165688) and stated in the likelihood reports.
