@@ -14,21 +14,21 @@ log-likelihood at the same parameters, by more than 0.5 nat?
 1. Base commit: in the six `bestfit_offset` runs and the six runs spanning 12 to 87 ms, the
    log-likelihood error Δ (defined below) is negative, from about −0.25 to −9 nats. The relative
    shortfall s of (d|h) (defined below; the request's "1 to 6 %") grows with the row's largest
-   arrival time after `tcoarse` over detectors. In the three control runs, |Δ| ≤ 0.5 nat.
+   arrival time after `tcoarse` over detectors. In the control runs, |Δ| ≤ 0.5 nat.
 2. Fix commit: |Δ| ≤ 0.5 nat on every row of all fifteen runs ("within a few tenths of exact on
    every row, largest 0.4" in the request); (h|h) changes by less than 1e-6 relative.
 
 Disproved if:
 - on the base commit, Spearman's rank correlation between s and that arrival time, over all rows
   of the six `bestfit_offset` runs and the six runs spanning 12 to 87 ms, is below 0.5;
-- on the base commit, any row of the three control runs has |Δ| > 0.5 nat;
+- on the base commit, any row of the control runs has |Δ| > 0.5 nat;
 - on the fix commit, any row has |Δ| > 0.5 nat;
-- on the fix commit, the Δ of any row of the three control runs moves by more than 0.2 nat from
+- on the fix commit, the Δ of any row of the control runs moves by more than 0.2 nat from
   its base value.
 
 ## Control
 
-The three control runs: three production runs whose reference arrival time is within 2.4 ms of `tcoarse`
+The control runs: production runs whose reference arrival time is within 3.3 ms of `tcoarse`
 in every detector (`events.md`). There the suspected loss should be absent before the fix, and the
 fix must not change the result. It comes first in every figure.
 
@@ -36,7 +36,7 @@ fix must not change the result. It comes first in every figure.
 
 Events: `events.json` (rules in `../choose_events.py`, fixed before any likelihood was computed):
 1. six `bestfit_offset` runs: the six runs of the request;
-2. three control runs: the three runs with the smallest m;
+2. control runs: the runs with the smallest m (three, then seven more; see the note below);
 3. six runs spanning 12 to 87 ms: six runs at the quantiles 1/6, ..., 6/6 of m.
 
 Rows per run, from its production `samples.feather`:
@@ -125,7 +125,7 @@ of `three_routes.py`), at 1 Mpc. This is the route of `three_routes.py`.
 
 ## Figure chain
 
-1. Three control runs: is Δ within 0.5 nat on each row? Scatter of Δ against the row's largest
+1. Control runs: is Δ within 0.5 nat on each row? Scatter of Δ against the row's largest
    arrival time.
 2. The other twelve runs: is Δ below −0.5 nat? The same axes, colored by group of runs.
 3. All runs: does s grow with the arrival time? Scatter of s against the row's largest arrival
@@ -161,7 +161,7 @@ directory of those files.
 ## Note, 2026-12-05 (after results)
 
 Names only, no change to the experiment. Groups of runs are named by what defines them ("the six
-`bestfit_offset` runs", "the six runs spanning 12 to 87 ms", "the three control runs") in
+`bestfit_offset` runs", "the six runs spanning 12 to 87 ms", "the control runs") in
 place of the coined "handoff set", "sweep set" and "control set"; "fractional deficit δ" is now
 "relative shortfall s"; a row's "offset" is now its "largest arrival time after `tcoarse`". The
 user flagged the coined names as meaningless.

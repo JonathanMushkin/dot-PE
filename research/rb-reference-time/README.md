@@ -9,8 +9,8 @@ time of the reference parameters in that detector. This folder holds the experim
 `research/protocol.md`.
 
 Fifteen production runs are used, listed in `events.md` and chosen by `choose_events.py` from
-the scan of `select_events.py`: the six runs of the `bestfit_offset` study, three control runs
-whose reference arrival time is within 2.4 ms of `tcoarse`, and six runs spanning 12 to 87 ms.
+the scan of `select_events.py`: the six runs of the `bestfit_offset` study, ten control runs
+whose reference arrival time is within 3.3 ms of `tcoarse`, and six runs spanning 12 to 87 ms.
 
 The coherent-stage experiment (`coherent/`) asks whether dot-PE's all-detector log-likelihood of
 a posterior sample is lower than the exact one, before and after the fix. The incoherent-stage

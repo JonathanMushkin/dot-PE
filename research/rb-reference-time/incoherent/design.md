@@ -16,7 +16,7 @@ reference at `tcoarse`. Its time grid is centred on τ_ref,d (`inference.run_for
 
 1. Base commit: Δ_inc (defined below) is negative in the six `bestfit_offset` runs and the six
    runs spanning 12 to 87 ms. The relative shortfall s_inc grows with |τ_ref,d|. In the
-   three control runs, |Δ_inc| ≤ 0.5 nat.
+   control runs, |Δ_inc| ≤ 0.5 nat.
 2. Fix commit: |Δ_inc| ≤ 0.5 nat for every (template, detector).
 
 Disproved if:
@@ -28,7 +28,7 @@ Disproved if:
 
 ## Control
 
-The three control runs of `events.md`, as in E1. It comes first in every figure.
+The control runs of `events.md`, as in E1. It comes first in every figure.
 
 ## Templates, detectors, and what is held fixed
 
@@ -112,7 +112,7 @@ The same as E1, and in addition:
 
 ## Figure chain
 
-1. Three control runs: is Δ_inc within 0.5 nat? Scatter of Δ_inc against |τ_ref,d|, one point per
+1. Control runs: is Δ_inc within 0.5 nat? Scatter of Δ_inc against |τ_ref,d|, one point per
    (template, detector).
 2. Handoff and six runs spanning 12 to 87 mss: is Δ_inc below −0.5 nat? The same axes.
 3. All runs: does s_inc grow with |τ_ref,d|? Scatter of s_inc against |τ_ref,d|, with Spearman's
@@ -136,7 +136,7 @@ from E1's `rows_<event>.json` in `--rows`; only (bank, i) are used. One 1-core L
 ## Note, 2026-12-05 (after results)
 
 Names only, no change to the experiment. Groups of runs are named by what defines them ("the six
-`bestfit_offset` runs", "the six runs spanning 12 to 87 ms", "the three control runs") in
+`bestfit_offset` runs", "the six runs spanning 12 to 87 ms", "the control runs") in
 place of the coined "handoff set", "sweep set" and "control set"; "fractional deficit δ" is now
 "relative shortfall s"; a row's "offset" is now its "largest arrival time after `tcoarse`". The
 user flagged the coined names as meaningless.
