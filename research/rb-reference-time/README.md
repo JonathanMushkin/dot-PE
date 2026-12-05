@@ -13,5 +13,8 @@ experiments of the fix, under `research/protocol.md`.
 | `time-edge/` | E3: how large is the remaining error across the time prior, after the fix? | measurement |
 | `reruns/` | E4: full reruns of GW240531_040326 (affected) and GW240507_041632 (control) | measurement |
 
+Design approvals (protocol "Hands-off approval") are rows of this folder's `progress.md`, not of
+`research/progress.md`.
+
 The events are in `events.md` (`select_events.py`, `choose_events.py`), and the dated log is
 `progress.md`. Outputs go to `artifacts/research/rb-reference-time/` (git-ignored).

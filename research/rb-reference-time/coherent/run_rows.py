@@ -62,13 +62,11 @@ def pick_rows(s, event: str) -> dict[str, int]:
     """Row indices of `samples.feather` for one run (rules in design.md)."""
     import numpy as np
 
-    pick = {"top_weight": int(s["weights"].idxmax()),
+    pick = {"max_ln_posterior": int(s["ln_posterior"].idxmax()),
             "max_bestfit_lnlike": int(s["bestfit_lnlike"].idxmax())}  # fmt: skip
     if THREE_ROUTES.exists():
         prev = json.loads(THREE_ROUTES.read_text()).get(event, {}).get("rows", {})
         for name, r in prev.items():
-            if not name.startswith("random"):
-                continue
             m = s.index[(s["bank_id"].astype(str) == str(r["bank_id"])) & (s["i"] == r["i"])
                          & (s["e"] == r["e"]) & (s["o"] == r["o"])]  # fmt: skip
             pick[f"handoff_{name}"] = int(m[0])
@@ -136,8 +134,12 @@ def main_job(dotpe: Path, event: str, out: Path) -> int:
                 bf / "intrinsic_sample_bank.feather", bf / "waveforms", int(kw["n_phi"]),
                 np.array(cfg["m_arr"]), lf, size_limit=int(kw["size_limit"]))  # fmt: skip
             clps[bid] = (clp, lf, bf)
+            drift = np.atleast_1d(lf.asd_drift)
+            if not np.allclose(drift, np.atleast_1d(lk.asd_drift), rtol=1e-6, atol=0):
+                raise SystemExit(f"ASD drift differs: {drift} vs {lk.asd_drift}")
             result.setdefault("asd_drift_linearfree", {})[bid] = [
-                float(x) for x in np.atleast_1d(lf.asd_drift)]  # fmt: skip
+                float(x) for x in drift
+            ]
         clp, lf, bf = clps[bid]
         i, e, o = int(row["i"]), int(row["e"]), int(row["o"])
 
@@ -161,9 +163,14 @@ def main_job(dotpe: Path, event: str, out: Path) -> int:
         x = ext.iloc[[e]]
         tau_e = (gw_utils.get_geocenter_delays(dets, x["lat"].values, x["lon"].values).T[0]
                  + float(x["t_geocenter"].values[0]))  # fmt: skip
-        bank = pd.read_feather(
-            bf / "intrinsic_sample_bank.feather", columns=["m1", "m2"]
-        )
+        bank = pd.read_feather(bf / "intrinsic_sample_bank.feather")
+        bank_cols = [c for c in bank.columns if c != "log_prior_weights" and c in row]
+        b_i = bank.iloc[i][bank_cols].to_numpy(float)
+        r_i = row[bank_cols].to_numpy(float)
+        template_rel_diff = {
+            c: float(abs(b - r) / max(abs(b), 1e-12))
+            for c, b, r in zip(bank_cols, b_i, r_i)
+        }
         d = float(row["d_luminosity"])
 
         def lnl(dh: float, hh: float) -> float:
@@ -171,8 +178,7 @@ def main_job(dotpe: Path, event: str, out: Path) -> int:
 
         result["rows"][name] = {
             "idx": idx, "bank_id": bid, "i": i, "e": e, "o": o, "d_luminosity": d,
-            "masses_match_bank": bool(np.allclose(bank.iloc[i][["m1", "m2"]].to_numpy(float),
-                                                  [row["m1"], row["m2"]], rtol=1e-6)),
+            "template_rel_diff": template_rel_diff,
             "tau_e_ms": [1e3 * float(t) for t in tau_e],
             "offset_ms": 1e3 * float(np.max(np.abs(tau_e))),
             "stored": {"d_h_1Mpc": float(row["d_h_1Mpc"]), "h_h_1Mpc": float(row["h_h_1Mpc"]),
@@ -182,6 +188,7 @@ def main_job(dotpe: Path, event: str, out: Path) -> int:
         }  # fmt: skip
         r = result["rows"][name]
         r["delta"] = r["dotpe"]["lnl"] - r["exact"]["lnl"]
+        r["deficit"] = 1 - dh_c / dh_x
         print(f"{name:22s} offset {r['offset_ms']:6.1f} ms  dotpe {r['dotpe']['lnl']:8.2f}  "
               f"exact {r['exact']['lnl']:8.2f}  delta {r['delta']:7.2f}", flush=True)  # fmt: skip
     out.mkdir(parents=True, exist_ok=True)

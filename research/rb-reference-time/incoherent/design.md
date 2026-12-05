@@ -14,12 +14,16 @@ maximum over the same time and orbital-phase grid, by more than 0.5 nat?
 The incoherent stage builds its summary weights with the same `get_summary` and the same
 reference at `tcoarse`. Its time grid is centred on τ_ref,d (`inference.run_for_single_detector`).
 
-1. Base commit: Δ_inc (defined below) is negative on the handoff and sweep sets, and its magnitude
-   grows with |τ_ref,d|. On the control set, |Δ_inc| ≤ 0.5 nat.
+1. Base commit: Δ_inc (defined below) is negative on the handoff and sweep sets. The fractional
+   deficit δ_inc grows with |τ_ref,d|. On the control set, |Δ_inc| ≤ 0.5 nat.
 2. Fix commit: |Δ_inc| ≤ 0.5 nat for every (template, detector).
 
-Disproved if the fix commit has any |Δ_inc| > 0.5 nat, or if a control value moves by more than
-0.2 nat between the commits.
+Disproved if:
+- on the base commit, Spearman's rank correlation between δ_inc and |τ_ref,d|, over all
+  (template, detector) pairs of the handoff and sweep sets, is below 0.5;
+- on the base commit, any control pair has |Δ_inc| > 0.5 nat;
+- on the fix commit, any pair has |Δ_inc| > 0.5 nat;
+- a control value moves by more than 0.2 nat between the commits.
 
 ## Control
 
@@ -32,11 +36,17 @@ The control set of `events.md`, as in E1. It comes first in every figure.
 - Detectors: every detector of the run.
 
 Swept variable: the dot-PE code, through `--dotpe`. Held fixed: everything else, including n_t and
-n_phi_incoherent (or n_phi) from `run_kwargs.json`.
+n_phi_incoherent (or n_phi) from `run_kwargs.json`. None of the 15 runs sets `n_phi_incoherent`,
+so n_phi = 100 is used, and n_t = 128.
 
 ## Measure
 
-Δ_inc, per (template, detector), in nats: the dot-PE maximum minus the exact maximum.
+Δ_inc, per (template, detector), in nats: the dot-PE maximum minus the exact maximum. It answers
+the question.
+
+δ_inc, dimensionless: the fractional deficit −Δ_inc / (exact maximum). It is the quantity whose
+dependence on |τ_ref,d| is tested, because Δ_inc scales with the SNR squared at a fixed fractional
+loss.
 
 ### dot-PE maximum
 
@@ -58,11 +68,14 @@ The same maximization on the same t and o grids, with exact inner products in pl
 ones.
 
 1. The template on the FFT grid: `IntrinsicSampleProcessor.get_hplus_hcross_0` at the bank row's
-   parameters (with `par_dic_0` filling any parameter the bank does not store), with
-   `force_fslice=True`. The `tcoarse` factor is removed, and the template's linear-free time shift
-   dt_i is applied as `exp(2πi f dt_i)`, as the bank convention requires (`load_amp_and_phase`).
-   The largest relative difference between this waveform at `fbin` and the bank's is written to
-   the output.
+   parameters, completed as the bank completes them (`config.DEFAULT_PARAMS_DICT`, with `f_ref`
+   from `bank_config.json`; `waveform_banks.py`), with `force_fslice=True`.
+   - The `tcoarse` factor is removed.
+   - The template's linear-free time shift dt_i is applied as `exp(2πi f dt_i)`, as the bank
+     convention requires (`load_amp_and_phase`). dt_i comes from the same single-detector
+     processor's `cached_dt_linfree_relative`.
+   - The output records the largest relative difference at `fbin` between this dt-shifted fresh
+     waveform and the dt-shifted bank waveform that `run_for_single_detector` loaded.
 2. Per mode m and polarization p:
    - (d|h_mp)(t) = 4 df Σ_f blued_strain(f) conj(h_mp(f) e^{−2πi f t}) / asd_drift², complex, where
      t is the grid time including `tcoarse`. The real part is taken after the orbital-phase
@@ -81,6 +94,16 @@ The same as E1, and in addition:
 - incoherent stage: Stage 2 of dot-PE, the per-detector maximization that selects templates for the
   coherent stage (`inference.collect_int_samples_from_single_detectors`).
 - Δ_inc: the dot-PE maximum minus the exact maximum, for one template in one detector, in nats.
+- δ_inc: the fractional deficit −Δ_inc / exact maximum.
+- t grid: n_t = 128 times spaced by `event_data.times[1]`, centred on τ_ref,d + `tcoarse`
+  (`inference.run_for_single_detector`).
+- r: the detector response divided by the distance, the 2-vector over polarizations p that the
+  incoherent stage maximizes over.
+- phasors: exp(−i m φ_o) for (d|h) and exp(i (m − m') φ_o) for (h|h), with φ_o on the grid of
+  n_phi orbital phases (`single_detector._get_phasors`).
+- `blued_strain`, `wht_filter`, df: cogwheel `EventData`'s data divided by the PSD, its whitening
+  filter, and its frequency resolution.
+- dt_i: the linear-free time shift of template i.
 - |τ_ref,d|: the distance in ms of detector d's reference arrival time from `tcoarse`; the centre of
   the incoherent time grid.
 
@@ -88,9 +111,11 @@ The same as E1, and in addition:
 
 1. Control set: is Δ_inc within 0.5 nat? Scatter of Δ_inc against |τ_ref,d|, one point per
    (template, detector).
-2. Handoff and sweep sets: is Δ_inc negative, and does it grow with |τ_ref,d|? The same axes.
+2. Handoff and sweep sets: is Δ_inc below −0.5 nat? The same axes.
+3. All sets: does δ_inc grow with |τ_ref,d|? Scatter of δ_inc against |τ_ref,d|, with Spearman's
+   rank correlation over the handoff and sweep pairs in the caption.
 
-The solution report has the same two figures on the fix commit.
+The solution report has the same three figures on the fix commit.
 
 ## Confounders and how each is fixed
 
@@ -98,6 +123,7 @@ The solution report has the same two figures on the fix commit.
    recorded. A template whose difference exceeds 1e-3 relative is reported as such, and kept.
 2. The exact maximum and the dot-PE maximum may be reached at different grid points. That is
    intended, since the measure compares maxima on the same grid.
+3. SNR: as in E1, the offset dependence is tested on δ_inc.
 
 ## Test code
 

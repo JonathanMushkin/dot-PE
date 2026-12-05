@@ -59,11 +59,16 @@ def maximize(dh_impt, hh_iMpP, n_phi, m_arr, get_phasors):
     i, m, p, t = dh_impt.shape
     dh_phasor_mo, hh_phasor_Mo = get_phasors(n_phi, m_arr)
     dh_itpm = np.moveaxis(dh_impt, (1, 3), (3, 1))
-    dh_itpo = (dh_itpm.reshape(i * t * p, m) @ dh_phasor_mo).real.reshape(i, t, p, n_phi)
+    dh_itpo = (dh_itpm.reshape(i * t * p, m) @ dh_phasor_mo).real.reshape(
+        i, t, p, n_phi
+    )
     dh_iotp = np.moveaxis(dh_itpo, 3, 1)
     hh_ippM = np.moveaxis(hh_iMpP, (2, 3, 1), (1, 2, 3))
     hh_iopp = np.moveaxis((hh_ippM @ hh_phasor_Mo).real, (1, 2, 3), (2, 3, 1))
-    det = hh_iopp[..., 0, 0] * hh_iopp[..., 1, 1] - hh_iopp[..., 0, 1] * hh_iopp[..., 1, 0]
+    det = (
+        hh_iopp[..., 0, 0] * hh_iopp[..., 1, 1]
+        - hh_iopp[..., 0, 1] * hh_iopp[..., 1, 0]
+    )
     inv = np.empty_like(hh_iopp)
     inv[..., 0, 0] = hh_iopp[..., 1, 1] / det
     inv[..., 0, 1] = -hh_iopp[..., 0, 1] / det
@@ -85,10 +90,12 @@ def main_job(dotpe: Path, event: str, rows_dir: Path, out: Path) -> int:
     from cogwheel.utils import read_json
 
     import dot_pe
-    from dot_pe import inference
+    from dot_pe import config, inference
     from dot_pe.single_detector import _get_phasors
 
-    assert Path(dot_pe.__file__).resolve().is_relative_to(dotpe.resolve()), dot_pe.__file__
+    assert Path(dot_pe.__file__).resolve().is_relative_to(dotpe.resolve()), (
+        dot_pe.__file__
+    )
     ev = json.loads(EVENTS.read_text())[event]
     rd = Path(ev["rundir"])
     kw = json.loads((rd / "run_kwargs.json").read_text())
@@ -99,7 +106,15 @@ def main_job(dotpe: Path, event: str, rows_dir: Path, out: Path) -> int:
     n_phi = int(kw.get("n_phi_incoherent") or kw["n_phi"])
     rows = json.loads((rows_dir / f"rows_{event}.json").read_text())["rows"]
     templates = sorted({(r["bank_id"], r["i"]) for r in rows.values()})
-    print(event, rd, "dot_pe from", dot_pe.__file__, "templates", len(templates), flush=True)
+    print(
+        event,
+        rd,
+        "dot_pe from",
+        dot_pe.__file__,
+        "templates",
+        len(templates),
+        flush=True,
+    )
 
     result = {"event": event, "rundir": str(rd), "set": ev["set"], "dotpe": str(dotpe),
               **git_commit(dotpe), "n_t": n_t, "n_phi": n_phi, "values": []}  # fmt: skip
@@ -120,14 +135,17 @@ def main_job(dotpe: Path, event: str, rows_dir: Path, out: Path) -> int:
             ed1 = lk1.event_data
             drift2 = float(np.atleast_1d(lk1.asd_drift)[0]) ** -2
             m_inds, mp_inds = map(
-                list, zip(*itertools.combinations_with_replacement(range(len(m_arr)), 2))
+                list,
+                zip(*itertools.combinations_with_replacement(range(len(m_arr)), 2)),
             )
             offdiag = np.not_equal(m_inds, mp_inds)
 
             # time grid, as run_for_single_detector builds it
             lat, lon = skyloc_angles.cart3d_to_latlon(
                 skyloc_angles.normalize(DETECTORS[det].location))  # fmt: skip
-            pd_sky = sdp.transform_par_dic_by_sky_poisition(det, par0, lon, lat, ed1.tgps)
+            pd_sky = sdp.transform_par_dic_by_sky_poisition(
+                det, par0, lon, lat, ed1.tgps
+            )
             delay = get_geocenter_delays(det, pd_sky["lat"], pd_sky["lon"])[0]
             t_grid = (np.arange(n_t) - n_t // 2) * ed1.times[1]
             t_grid += pd_sky["t_geocenter"] + ed1.tcoarse + delay
@@ -147,7 +165,9 @@ def main_job(dotpe: Path, event: str, rows_dir: Path, out: Path) -> int:
             wht2 = np.abs(ed1.wht_filter[0, fs]) ** 2
             e_ft = np.exp(2j * np.pi * f[:, None] * t_grid[None, :])
             for k, i in enumerate(inds):
-                par = par0 | bank.iloc[i].to_dict() | {"f_ref": cfg["f_ref"]}
+                # completed as the bank completes them (waveform_banks.py)
+                par = (config.DEFAULT_PARAMS_DICT | bank.iloc[i].to_dict()
+                       | {"f_ref": cfg["f_ref"]})  # fmt: skip
                 dt = isp.cached_dt_linfree_relative[i]
                 h_mpf = (isp.get_hplus_hcross_0(par, f=ed1.frequencies, force_fslice=True)
                          * np.exp(2j * np.pi * ed1.frequencies * (ed1.tcoarse + dt)))[..., fs]  # fmt: skip
@@ -156,9 +176,11 @@ def main_job(dotpe: Path, event: str, rows_dir: Path, out: Path) -> int:
                 bank_vs_fresh = float(np.max(np.abs(h_mpb - h_impb[k]))
                                       / np.max(np.abs(h_impb[k])))  # fmt: skip
                 dh_x = (4 * ed1.df * drift2) * np.einsum(
-                    "f,mpf,ft->mpt", blued, h_mpf.conj(), e_ft)
+                    "f,mpf,ft->mpt", blued, h_mpf.conj(), e_ft
+                )
                 hh_x = (4 * ed1.df * drift2) * np.einsum(
-                    "f,Mpf,MPf->MpP", wht2, h_mpf[m_inds], h_mpf[mp_inds].conj())
+                    "f,Mpf,MPf->MpP", wht2, h_mpf[m_inds], h_mpf[mp_inds].conj()
+                )
                 hh_x[offdiag] *= 2
                 exact = float(maximize(dh_x[None], hh_x[None], n_phi, m_arr,
                                        _get_phasors).max())  # fmt: skip
@@ -166,6 +188,7 @@ def main_job(dotpe: Path, event: str, rows_dir: Path, out: Path) -> int:
                 v = {"bank_id": bid, "i": int(i), "detector": det,
                      "tau_ref_ms": 1e3 * tau_ref_d, "dotpe": float(lnl_dotpe[k]),
                      "exact": exact, "delta_inc": float(lnl_dotpe[k]) - exact,
+                     "deficit_inc": (exact - float(lnl_dotpe[k])) / exact,
                      "replica_max_abs_diff": float(abs(replica[k] - lnl_dotpe[k])),
                      "bank_vs_fresh_max_rel": bank_vs_fresh}  # fmt: skip
                 result["values"].append(v)
@@ -182,7 +205,9 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--dotpe", type=Path, required=True, help="dot-PE checkout to test")
     ap.add_argument("--event", required=True)
-    ap.add_argument("--rows", type=Path, required=True, help="directory of E1 rows_*.json")
+    ap.add_argument(
+        "--rows", type=Path, required=True, help="directory of E1 rows_*.json"
+    )
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args()
     return main_job(a.dotpe, a.event, a.rows, a.out)
