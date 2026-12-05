@@ -17,7 +17,11 @@ from numpy.typing import NDArray
 from scipy.integrate import cumulative_trapezoid, trapezoid
 from scipy.stats.qmc import Halton
 
-from cogwheel.gw_utils import get_fplus_fcross_0, get_geocenter_delays
+from cogwheel.gw_utils import (
+    get_fplus_fcross_0,
+    get_geocenter_delays,
+    time_delay_from_geocenter,
+)
 
 from . import config
 from .likelihood_calculating import (
@@ -786,7 +790,8 @@ class IntrinsicSampleProcessor:
         Create (n_modes x 2 polarizations x n_frequencies) array.
 
         Uses d_luminosity = 1Mpc and phi_ref = 0, shifted to center for event_data.times,
-        without t_refdet shifts or linear-free time shifts.
+        without t_refdet shifts or linear-free time shifts. The relative-binning reference
+        of `get_summary` adds the arrival time per detector on top of this.
 
         Parameters
         ----------
@@ -840,8 +845,32 @@ class IntrinsicSampleProcessor:
         shift = get_shift(f, self.likelihood.event_data.tcoarse)
         return hplus_hcross_0_mpf * shift
 
+    def get_reference_arrival_times(self) -> NDArray[np.float64]:
+        """
+        Arrival time of the reference waveform in each detector, after `tcoarse`.
+
+        The reference parameters are those `get_summary` uses (`par_dic_0`, updated by
+        `_ref_dic` if present). The arrival time follows cogwheel's convention
+        (`WaveformGenerator._get_shifts`): ``t_geocenter`` plus the delay from the
+        geocenter to the detector at (ra, dec) and `tgps`.
+
+        Returns
+        -------
+        Array of shape (n_detectors,), in seconds.
+        """
+        par_dic = self.likelihood.par_dic_0 | getattr(self.likelihood, "_ref_dic", {})
+        event_data = self.likelihood.event_data
+        delays_d = time_delay_from_geocenter(
+            tuple(event_data.detector_names),
+            par_dic["ra"],
+            par_dic["dec"],
+            event_data.tgps,
+        )
+        return np.ravel(delays_d) + par_dic["t_geocenter"]
+
     def get_summary(
         self,
+        reference_arrival_times_d: Optional[NDArray[np.float64]] = None,
     ) -> Tuple[NDArray[np.complex128], NDArray[np.complex128]]:
         """
         Get the relative-binning summary statistics for likelihood calculations.
@@ -852,6 +881,20 @@ class IntrinsicSampleProcessor:
         all unique combinations of modes, and for the polarizations we calculate the 4 p-p
         combinations.
 
+        The reference waveform of detector d is placed at that detector's arrival time
+        (`get_reference_arrival_times`), as in cogwheel's `RelativeBinningLikelihood`.
+        The ratio of template to reference that relative binning interpolates then carries
+        only the residual time shift between a sample's arrival time and the reference's.
+        The template side is unchanged: `dh_weights_dmpb` multiplies the conjugate of the
+        full template at the bins, including its time shift (`timeshift_dbe`). The arrival
+        time cancels in h0 h0*, so `hh_weights_dmppb` does not depend on it.
+
+        Parameters
+        ----------
+        reference_arrival_times_d
+            Arrival time of the reference per detector after `tcoarse` [s]. None (default)
+            uses `get_reference_arrival_times`. Zeros place the reference at `tcoarse`.
+
         Returns
         -------
         Tuple of (dh_weights_dmpb, hh_weights_dmppb).
@@ -860,25 +903,19 @@ class IntrinsicSampleProcessor:
         """
         # impose zero orbital phase and distance 1Mpc
         par_dic = self.likelihood.par_dic_0 | getattr(self.likelihood, "_ref_dic", {})
+        if reference_arrival_times_d is None:
+            reference_arrival_times_d = self.get_reference_arrival_times()
+        total_delays_d = np.asarray(reference_arrival_times_d, dtype=float)
+        frequencies = self.likelihood.event_data.frequencies
+        fbin = self.likelihood.fbin
 
-        h0_mpf = self.get_hplus_hcross_0(
-            par_dic,
-            f=self.likelihood.event_data.frequencies,
-            force_fslice=True,
-        )
-        h0_mpb = self.get_hplus_hcross_0(par_dic, f=self.likelihood.fbin)
+        h0_mpf = self.get_hplus_hcross_0(par_dic, f=frequencies, force_fslice=True)
+        h0_mpb = self.get_hplus_hcross_0(par_dic, f=fbin)
 
         # Temporarily undo big time shift so waveform is smooth at
         # high frequencies:
-        shift_f = np.exp(
-            -2j
-            * np.pi
-            * self.likelihood.event_data.frequencies
-            * self.likelihood.event_data.tcoarse
-        )
-        shift_fbin = np.exp(
-            -2j * np.pi * self.likelihood.fbin * self.likelihood.event_data.tcoarse
-        )
+        shift_f = np.exp(-2j * np.pi * frequencies * self.likelihood.event_data.tcoarse)
+        shift_fbin = np.exp(-2j * np.pi * fbin * self.likelihood.event_data.tcoarse)
         h0_mpf *= shift_f.conj()
         h0_mpb *= shift_fbin.conj()
         # Ensure reference waveform is smooth and !=0 at high frequency:
@@ -887,13 +924,18 @@ class IntrinsicSampleProcessor:
         h0_mpf *= shift_f
         h0_mpb *= shift_fbin
 
+        # Reference per detector, at that detector's arrival time
+        arrival_df = np.exp(
+            -2j * np.pi * total_delays_d[:, None] * frequencies[None, :]
+        )
+        arrival_db = np.exp(-2j * np.pi * total_delays_d[:, None] * fbin[None, :])
         d_h0_dmpf = (
             self.likelihood.event_data.blued_strain[:, np.newaxis, np.newaxis, :]
-            * h0_mpf.conj()
+            * h0_mpf.conj()[np.newaxis]
+            * arrival_df.conj()[:, np.newaxis, np.newaxis, :]
         )
-
-        dh_weights_dmpb = (
-            self.likelihood._get_summary_weights(d_h0_dmpf) / h0_mpb.conj()
+        dh_weights_dmpb = self.likelihood._get_summary_weights(d_h0_dmpf) / (
+            h0_mpb.conj()[np.newaxis] * arrival_db.conj()[:, np.newaxis, np.newaxis, :]
         )
 
         whitened_h0_dmpf = (
