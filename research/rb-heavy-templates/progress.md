@@ -33,3 +33,5 @@ Branch `fix/rb-heavy-templates`, from `fix/rb-reference-time` df563d2 (the refer
 | 2026-12-05 21:43 | Jobs 163852–163856 done | bank_47, 52, 55, 56, 57: 100 templates each, 565–800 s, done successfully. |
 | 2026-12-05 22:38 | Jobs 163857–163859 stopped | bank_58 (4 templates written), low_q_bank_57 (0), very_low_q_bank_57 (12) stalled ~55 min on one template each (XODE's retry loop). Killed with `bkill`; no leftover processes (`ps`). |
 | 2026-12-05 22:39 | Jobs 164179–164181 | Resumed from the stalled template (`--first` 4, 0, 12) with a 300 s limit per XODE call (dated note in design), physics-medium, 720 min. |
+| 2026-12-05 22:41 | Design | `likelihood/design.md` (bug fix: problem and solution) and `likelihood/run_likelihood.py` written; the request: "please take the hands-off approach to fix this, and report your steps". |
+| 2026-12-05 22:42 | Job 164222 | Pilot of `run_likelihood.py` (bank_57 templates 60–61, `--pilot`, not results): 25 s, 608 MB, done successfully; about 5 s per template and control. |
