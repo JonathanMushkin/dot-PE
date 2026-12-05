@@ -121,7 +121,7 @@ def main_job(dotpe: Path, event: str, out: Path) -> int:
               "tau_ref_ms": [1e3 * float(t) for t in tau_ref],
               "asd_drift_posterior": [float(x) for x in np.atleast_1d(lk.asd_drift)],
               "rows": {}}  # fmt: skip
-    clps = {}
+    clps, banks = {}, {}
     for name, idx in picks.items():
         row = s.loc[idx]
         bid = str(row["bank_id"])
@@ -163,7 +163,9 @@ def main_job(dotpe: Path, event: str, out: Path) -> int:
         x = ext.iloc[[e]]
         tau_e = (gw_utils.get_geocenter_delays(dets, x["lat"].values, x["lon"].values).T[0]
                  + float(x["t_geocenter"].values[0]))  # fmt: skip
-        bank = pd.read_feather(bf / "intrinsic_sample_bank.feather")
+        if bid not in banks:
+            banks[bid] = pd.read_feather(bf / "intrinsic_sample_bank.feather")
+        bank = banks[bid]
         bank_cols = [c for c in bank.columns if c != "log_prior_weights" and c in row]
         b_i = bank.iloc[i][bank_cols].to_numpy(float)
         r_i = row[bank_cols].to_numpy(float)

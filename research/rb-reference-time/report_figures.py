@@ -1,0 +1,191 @@
+#!/usr/bin/env python
+"""Figures and numbers of the E1 and E2 reports, from a directory of outputs.
+
+Usage:
+  python report_figures.py --e1 DIR --e2 DIR --tag problem|solution --figdir DIR
+
+E1 (`rows_*.json`): figure 1, Δ against the row's offset (control set); figure 2, the same for the
+handoff and sweep sets; figure 3, δ against the offset (all sets), with Spearman's rank
+correlation over the handoff and sweep rows. E2 (`incoherent_*.json`): the same chain with Δ_inc
+and δ_inc against |τ_ref,d|. Also printed: the checks named in the designs (the handoff rows
+against `three_routes.json`, the template differences, the E2 replica and bank/fresh numbers).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt  # noqa: E402
+import numpy as np  # noqa: E402
+from scipy.stats import spearmanr  # noqa: E402
+
+THREE_ROUTES = Path(
+    "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/dev/"
+    "bestfit_offset/three_routes.json"
+)
+COLORS = {"control": "#2a7f62", "handoff": "#c8553d", "sweep": "#3d6fc8"}
+
+
+# ── Loading ──
+
+
+def load_e1(d: Path) -> list[dict]:
+    """One dict per row: set, event, offset, delta, deficit, and the check fields."""
+    out = []
+    for f in sorted(d.glob("rows_*.json")):
+        x = json.loads(f.read_text())
+        for name, r in x["rows"].items():
+            out.append(
+                {
+                    "set": x["set"],
+                    "event": x["event"],
+                    "name": name,
+                    "commit": x["commit"],
+                    "dirty": x["dirty"],
+                    "offset": r["offset_ms"],
+                    "delta": r["delta"],
+                    "deficit": r["deficit"],
+                    "dotpe_lnl": r["dotpe"]["lnl"],
+                    "hh_dotpe": r["dotpe"]["h_h_1Mpc"],
+                    "exact_lnl": r["exact"]["lnl"],
+                    "template": max(r["template_rel_diff"].values(), default=0.0),
+                    "key": (x["event"], r["bank_id"], r["i"], r["e"], r["o"]),
+                }  # fmt: skip
+            )
+    return out
+
+
+def load_e2(d: Path) -> list[dict]:
+    """One dict per (template, detector)."""
+    out = []
+    for f in sorted(d.glob("incoherent_*.json")):
+        x = json.loads(f.read_text())
+        for v in x["values"]:
+            out.append(v | {"set": x["set"], "event": x["event"], "commit": x["commit"],
+                            "dirty": x["dirty"], "abs_tau": abs(v["tau_ref_ms"])})  # fmt: skip
+    return out
+
+
+# ── Figures ──
+
+
+def scatter(rows, xkey, ykey, sets, xlabel, ylabel, path, hline=None, title=None):
+    """Scatter of `ykey` against `xkey` for the given sets, one color per set."""
+    fig, ax = plt.subplots(figsize=(6.4, 4.2))
+    for s in sets:
+        sel = [r for r in rows if r["set"] == s]
+        ax.scatter([r[xkey] for r in sel], [r[ykey] for r in sel], s=14, alpha=0.8,
+                   color=COLORS[s], label=f"{s} ({len(sel)})")  # fmt: skip
+    if hline is not None:
+        for y in hline:
+            ax.axhline(y, color="0.5", lw=1, ls="--")
+    ax.set_xlabel(xlabel)
+    ax.set_ylabel(ylabel)
+    if title:
+        ax.set_title(title, fontsize=10)
+    ax.legend(fontsize=8)
+    ax.grid(alpha=0.3)
+    fig.tight_layout()
+    fig.savefig(path, dpi=130)
+    plt.close(fig)
+
+
+def spearman(rows, xkey, ykey):
+    """Spearman's rank correlation over the handoff and sweep sets."""
+    sel = [r for r in rows if r["set"] in ("handoff", "sweep")]
+    res = spearmanr([r[xkey] for r in sel], [r[ykey] for r in sel])
+    return float(res.statistic), len(sel)
+
+
+def summarize(rows, key):
+    """Per set: count, min, median, max of `key`."""
+    out = {}
+    for s in ("control", "handoff", "sweep"):
+        v = np.array([r[key] for r in rows if r["set"] == s])
+        if len(v):
+            out[s] = {"n": int(len(v)), "min": float(v.min()),
+                      "median": float(np.median(v)), "max": float(v.max()),
+                      "max_abs": float(np.abs(v).max())}  # fmt: skip
+    return out
+
+
+# ── Main ──
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--e1", type=Path)
+    ap.add_argument("--e2", type=Path)
+    ap.add_argument("--tag", required=True)
+    ap.add_argument("--figdir", type=Path, required=True)
+    a = ap.parse_args()
+    a.figdir.mkdir(parents=True, exist_ok=True)
+    numbers = {"tag": a.tag}
+    if a.e1:
+        rows = load_e1(a.e1)
+        numbers["e1_commits"] = sorted({(r["commit"], r["dirty"]) for r in rows})
+        t = a.tag
+        scatter(rows, "offset", "delta", ["control"], "offset of the row [ms]",
+                "Δ [nat]", a.figdir / f"e1_{t}_fig1_control.png", hline=[-0.5, 0.5])  # fmt: skip
+        scatter(rows, "offset", "delta", ["handoff", "sweep"], "offset of the row [ms]",
+                "Δ [nat]", a.figdir / f"e1_{t}_fig2_affected.png", hline=[-0.5, 0.5])  # fmt: skip
+        rho, n = spearman(rows, "offset", "deficit")
+        scatter(rows, "offset", "deficit", ["control", "handoff", "sweep"],
+                "offset of the row [ms]", "δ", a.figdir / f"e1_{t}_fig3_deficit.png",
+                hline=[0.0], title=f"Spearman ρ(δ, offset), handoff+sweep: {rho:.2f} (n={n})")  # fmt: skip
+        numbers["e1"] = {"delta": summarize(rows, "delta"),
+                         "deficit": summarize(rows, "deficit"),
+                         "offset": summarize(rows, "offset"),
+                         "spearman_deficit_offset": rho, "n_rows": len(rows),
+                         "template_rel_diff_max": max(r["template"] for r in rows)}  # fmt: skip
+        if THREE_ROUTES.exists():
+            prev = json.loads(THREE_ROUTES.read_text())
+            diffs = []
+            for ev, x in prev.items():
+                for r in x["rows"].values():
+                    key = (ev, str(r["bank_id"]), r["i"], r["e"], r["o"])
+                    m = [q for q in rows if q["key"] == key]
+                    if m:
+                        diffs.append(
+                            abs(m[0]["dotpe_lnl"] - r["coherent_stage"]["lnl"])
+                        )
+            numbers["e1"]["three_routes_check"] = {
+                "n": len(diffs),
+                "max_abs_diff_lnl": max(diffs) if diffs else None,
+            }
+        json.dump(
+            rows, open(a.figdir / f"e1_{t}_rows.json", "w"), indent=0, default=str
+        )
+    if a.e2:
+        vals = load_e2(a.e2)
+        t = a.tag
+        scatter(vals, "abs_tau", "delta_inc", ["control"], "|τ_ref,d| [ms]", "Δ_inc [nat]",
+                a.figdir / f"e2_{t}_fig1_control.png", hline=[-0.5, 0.5])  # fmt: skip
+        scatter(vals, "abs_tau", "delta_inc", ["handoff", "sweep"], "|τ_ref,d| [ms]",
+                "Δ_inc [nat]", a.figdir / f"e2_{t}_fig2_affected.png", hline=[-0.5, 0.5])  # fmt: skip
+        rho, n = spearman(vals, "abs_tau", "deficit_inc")
+        scatter(vals, "abs_tau", "deficit_inc", ["control", "handoff", "sweep"],
+                "|τ_ref,d| [ms]", "δ_inc", a.figdir / f"e2_{t}_fig3_deficit.png", hline=[0.0],
+                title=f"Spearman ρ(δ_inc, |τ_ref,d|), handoff+sweep: {rho:.2f} (n={n})")  # fmt: skip
+        numbers["e2"] = {"delta_inc": summarize(vals, "delta_inc"),
+                         "deficit_inc": summarize(vals, "deficit_inc"),
+                         "spearman_deficit_tau": rho, "n_values": len(vals),
+                         "commits": sorted({(v["commit"], v["dirty"]) for v in vals}),
+                         "replica_max_abs_diff": max(v["replica_max_abs_diff"] for v in vals),
+                         "bank_vs_fresh_max_rel": max(v["bank_vs_fresh_max_rel"] for v in vals),
+                         "n_bank_vs_fresh_above_1e-3": sum(v["bank_vs_fresh_max_rel"] > 1e-3
+                                                           for v in vals)}  # fmt: skip
+    (a.figdir / f"numbers_{a.tag}.json").write_text(
+        json.dumps(numbers, indent=1, default=str)
+    )
+    print(json.dumps(numbers, indent=1, default=str))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
