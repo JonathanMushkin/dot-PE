@@ -1,0 +1,38 @@
+# Relative-binning error for heavy templates (open question)
+
+Opened on 2026-12-05 from the relative-binning reference-time experiments
+(`../rb-reference-time/`). It is not part of that fix, and no design has been approved yet.
+
+## What was seen
+
+GW231102_052214 (o4a-pe-paper production `run_0`) is one of the ten control runs of the
+reference-time experiments: its reference arrival time is within 2.6 ms of `tcoarse` in both
+detectors. Its coherent-stage log-likelihood nevertheless differs from the exact one by more than
+0.5 nat on 5 of 21 posterior samples, up to +6.8 nat with dot-PE above the exact value. The
+incoherent stage has 8 of 42 template–detector combinations beyond 0.5 nat, up to +3.2 nat. The
+reference-time fix changes these by at most 0.019 nat.
+
+The samples with the largest errors use templates of `bank_57` and `low_q_bank_57`, at total
+masses 177 to 264 solar masses and mass ratios 0.18 to 0.67, against reference parameters with
+masses 127 and 20.6 and aligned spins 0.81. Unlike the other runs, where (h|h) agrees with the
+exact value to about 1e-3, here it is off by 0.3 to 1.1 %, and (d|h) by up to 12 %. The stored
+production log-likelihoods carry the same error.
+
+## Related earlier findings
+
+o4b-pe-paper `.claude/progress.md`, 2026-09-27 to 2026-09-30: in the heavy, very-low mass-ratio
+corner of `very_low_q_bank_57` (detector-frame total mass 650 to 900), (h|h) nearly cancels and
+the relative-binned inner products are unreliable. These templates poisoned the incoherent cut
+of GW240615_160735 and GW240630_212937. The decision then was to rerun those events without
+that bank, not to add a validity rule to dot-PE. o4a-pe-paper `.claude/progress.md` records
+GW230712_090405 failing on corrupted templates in `low_q_bank_57` and `very_low_q_bank_57`.
+
+## Question to design
+
+Does dot-PE's relative-binned log-likelihood depart from the exact value as the template moves
+away from the reference waveform in intrinsic parameters, for heavy, short signals? The
+measure is the same as in `../rb-reference-time/coherent/`: dot-PE minus exact log-likelihood,
+here against the template's distance from the reference. That distance could be the mismatch
+of the template with the reference, or the difference in chirp mass and mass ratio. A design
+would also check whether the reference's ringdown handling (`_stall_ringdown`) or the bin
+placement of the bank's `fbin` causes it.
