@@ -1,11 +1,15 @@
 #!/usr/bin/env python
-"""dot-PE log-likelihood with bank waveforms against the converged waveform (`design.md`).
+"""dot-PE log-likelihood with bank waveforms against the signal's own waveform (`design.md`).
 
-For the first 50 of the 100 templates per bank of `../xode-tolerance/` (seed 0), each as drawn
-(precessing) and with in-plane spins set to zero (control): Gaussian noise plus the converged
-signal at network SNR 20, dot-PE's coherent-stage log-likelihood and the exact one of the
-converged waveform. One JSON line per template is appended to `<out>/<bank>.jsonl`. The dot-PE
-code is the checkout this script runs in (its commit is recorded).
+For the first 50 of the 100 templates per bank of `../xode-tolerance/` (seed 0), in one
+Gaussian-noise realization per template, two evaluations of Δ = lnL_dotPE − lnL_exact at the
+template's own parameters:
+- "drawn": the signal is the template's converged waveform (XODE tolerance 1e-6);
+- "control": the signal is the template's bank waveform (dot-PE's tolerance, start at the first
+  bin frequency), so the waveform difference is zero and Δ is the relative-binning error.
+One JSON line per template is appended to `<out>/<bank>.jsonl`. The dot-PE code is the
+checkout this script runs in (its commit is recorded), and every XODE call made through
+cogwheel's waveform generator is recorded with its tolerance and first frequency.
 """
 
 from __future__ import annotations
@@ -28,7 +32,8 @@ REPO = HERE.parents[2]
 sys.path.insert(0, str(REPO))
 sys.path.insert(0, str(HERE.parent / "xode-tolerance"))
 
-from cogwheel import skyloc_angles  # noqa: E402
+import cogwheel  # noqa: E402
+from cogwheel import skyloc_angles, waveform  # noqa: E402
 from cogwheel.data import EventData  # noqa: E402
 from cogwheel.waveform_models import xode  # noqa: E402
 from lal import GreenwichMeanSiderealTime  # noqa: E402
@@ -41,13 +46,13 @@ from dot_pe.sample_processing import (  # noqa: E402
     ExtrinsicSampleProcessor,
     IntrinsicSampleProcessor,
 )
-from dot_pe.utils import waveform_generator_from_config  # noqa: E402
+from dot_pe.utils import resolve_bank_modes, waveform_generator_from_config  # noqa: E402
 from dot_pe.waveform_banks import get_waveform  # noqa: E402
 
 N_TEMPLATES = 50
 SNR = 20.0
 TOL_CONV = 1e-6
-CALL_LIMIT_S = 300
+EVAL_LIMIT_S = 1200
 EXTRINSIC = {"ra": 1.0, "dec": 0.3, "psi": 0.5, "t_geocenter": 0.0, "phi_ref": 0.0}
 INPLANE = ("s1x_n", "s1y_n", "s2x_n", "s2y_n")
 EVENT_KWARGS = {"detector_names": "HL", "duration": 120.0,
@@ -55,17 +60,34 @@ EVENT_KWARGS = {"detector_names": "HL", "duration": 120.0,
                 "fmax": 1600.0}  # fmt: skip
 
 
+# ── Record of XODE calls ──
+
+CALLS: list[dict] = []
+_ORIGINAL = waveform.APPROXIMANTS["IMRPhenomXODE"]
+
+
+def _recorded(f, *args, **kwargs):
+    CALLS.append({"f0": float(f[0]), "n_f": int(len(f)), "atol": xode.CONFIG["atol"],
+                  "rtol": xode.CONFIG["rtol"]})  # fmt: skip
+    return _ORIGINAL.hplus_hcross_by_mode_func(f, *args, **kwargs)
+
+
+waveform.APPROXIMANTS["IMRPhenomXODE"] = _ORIGINAL._replace(
+    hplus_hcross_by_mode_func=_recorded
+)
+
+
 # ── Helpers ──
 
 
-class CallTimeout(Exception):
-    """A computation exceeded `CALL_LIMIT_S`."""
+class EvalTimeout(Exception):
+    """An evaluation exceeded `EVAL_LIMIT_S`."""
 
 
 @contextlib.contextmanager
 def time_limit(seconds: int):
     def handler(signum, frame):
-        raise CallTimeout(f"exceeded {seconds} s")
+        raise EvalTimeout(f"exceeded {seconds} s")
 
     signal.signal(signal.SIGALRM, handler)
     signal.alarm(seconds)
@@ -91,30 +113,52 @@ def inner(ed, a: np.ndarray, b: np.ndarray) -> float:
     return float(4 * ed.df * np.sum(np.real(a * b.conj()) * ed.wht_filter**2))
 
 
-def evaluate(bank_cfg: dict, intr: dict, seed: int) -> dict:
-    """Δ = lnL_dotPE − lnL_conv for one template in its own noise realization."""
+def evaluate(bank_cfg: dict, intr: dict, seed: int, signal_kind: str) -> dict:
+    """Δ = lnL_dotPE − lnL_exact for one template in its noise realization.
+
+    signal_kind "converged": the signal is XODE at tolerance 1e-6 on the data grid (from
+    20 Hz). "bank": the signal is XODE at dot-PE's tolerance on the full grid from the first
+    bin frequency, as the bank waveform, kept at the data's frequencies.
+    """
+    CALLS.clear()
     ed = EventData.gaussian_noise("", **EVENT_KWARGS, seed=seed)
-    wfg = waveform_generator_from_config(ed, bank_cfg)
-    wfg.n_cached_waveforms = 0
+    fbin = np.array(bank_cfg["fbin"])
     fixed = {k: config.DEFAULT_PARAMS_DICT[k] for k in ("l1", "l2", "f_ref")}
     par = intr | fixed | EXTRINSIC | {"d_luminosity": 1.0}
     ref = par | dict.fromkeys(INPLANE, 0.0)
     noise = ed.strain.copy()
 
-    # converged signal on the full grid, scaled to SNR
+    # signal, with cogwheel's own waveform generator (no dot-PE code), no cache
+    wfg_signal = waveform.WaveformGenerator.from_event_data(
+        ed, bank_cfg["approximant"], harmonic_modes=resolve_bank_modes(bank_cfg)[0])
+    wfg_signal.n_cached_waveforms = 0
     h1 = np.zeros_like(ed.strain)
-    with xode_tolerance(TOL_CONV):
-        h1[:, ed.fslice] = wfg.get_strain_at_detectors(ed.frequencies[ed.fslice], dict(par))
+    if signal_kind == "converged":
+        with xode_tolerance(TOL_CONV):
+            h1[:, ed.fslice] = wfg_signal.get_strain_at_detectors(
+                ed.frequencies[ed.fslice], dict(par))
+    else:
+        from_bin = ed.frequencies >= fbin[0]
+        h1[:, from_bin] = wfg_signal.get_strain_at_detectors(ed.frequencies[from_bin],
+                                                             dict(par))
+        in_data = np.zeros(len(ed.frequencies), bool)
+        in_data[ed.fslice] = True
+        h1[:, ~in_data] = 0.0  # no data weight outside the data band
+    signal_calls = list(CALLS)
     hh1 = inner(ed, h1, h1)
     distance = float(np.sqrt(hh1) / SNR)
     ed._set_strain(noise + h1 / distance)
 
     # dot-PE route, with dot-PE's XODE tolerance
-    lf = LinearFree(ed, wfg, ref, np.array(bank_cfg["fbin"]))
+    wfg = waveform_generator_from_config(ed, bank_cfg)
+    wfg.n_cached_waveforms = 0
+    lf = LinearFree(ed, wfg, ref, fbin)
     isp = IntrinsicSampleProcessor(lf)
     dh_w, hh_w = isp.get_summary()
+    CALLS.clear()
     bank_row = {k: intr[k] for k in INTR}
     amp, phase = get_waveform(wfg, bank_row, lf.fbin, override_dic=config.DEFAULT_PARAMS_DICT)
+    template_calls = list(CALLS)
     phase, dt_rel = isp.get_relative_linfree_dt_from_waveform(amp[None], phase[None])
     gmst = GreenwichMeanSiderealTime(ed.tgps)
     ext = pd.DataFrame({
@@ -130,16 +174,22 @@ def evaluate(bank_cfg: dict, intr: dict, seed: int) -> dict:
                                         np.ones(len(ed.detector_names)))  # fmt: skip
     dh_rb, hh_rb = float(np.real(dh_ieo[0, 0, 0])), float(np.real(hh_ieo[0, 0, 0]))
 
-    # exact route with the converged waveform
+    # exact route with the signal's own waveform
     dh_x, hh_x = inner(ed, ed.strain, h1), hh1
 
     def lnl(dh: float, hh: float) -> float:
         return dh / distance - hh / (2 * distance**2)
 
-    return {"distance": distance,
-            "dotpe": {"d_h_1Mpc": dh_rb, "h_h_1Mpc": hh_rb, "lnl": lnl(dh_rb, hh_rb)},
-            "conv": {"d_h_1Mpc": dh_x, "h_h_1Mpc": hh_x, "lnl": lnl(dh_x, hh_x)},
-            "delta": lnl(dh_rb, hh_rb) - lnl(dh_x, hh_x)}  # fmt: skip
+    out = {"distance": distance,
+           "dotpe": {"d_h_1Mpc": dh_rb, "h_h_1Mpc": hh_rb, "lnl": lnl(dh_rb, hh_rb)},
+           "exact": {"d_h_1Mpc": dh_x, "h_h_1Mpc": hh_x, "lnl": lnl(dh_x, hh_x)},
+           "delta": lnl(dh_rb, hh_rb) - lnl(dh_x, hh_x),
+           "signal_calls": signal_calls, "template_calls": template_calls}  # fmt: skip
+    if not np.isfinite(out["delta"]):
+        out["failed"] = "non-finite"
+    if signal_kind == "converged" and any(c["atol"] != TOL_CONV for c in signal_calls):
+        out["failed"] = "signal not at the converged tolerance"
+    return out
 
 
 # ── Main ──
@@ -167,7 +217,8 @@ def main() -> int:
 
     header = {"bank": a.bank, "host": socket.gethostname(), "commit": run("rev-parse", "HEAD"),
               "dirty": bool(run("status", "--porcelain", "dot_pe")),
-              "xode_tolerance": [xode.CONFIG["atol"], xode.CONFIG["rtol"]],
+              "xode_tolerance_at_start": [xode.CONFIG["atol"], xode.CONFIG["rtol"]],
+              "cogwheel": [getattr(cogwheel, "__version__", "?"), cogwheel.__file__],
               "first": a.first, "last": a.last}  # fmt: skip
     a.out.mkdir(parents=True, exist_ok=True)
     path = a.out / f"{a.bank}.jsonl"
@@ -179,19 +230,21 @@ def main() -> int:
         i = int(idx[k])
         intr = {c: float(bank.iloc[i][c]) for c in INTR}
         entry = {"index": i, "k": k, "params": intr}
-        uid = 100 * bank_slot + k
-        for label, tt, seed in (("control", intr | dict.fromkeys(INPLANE, 0.0), 5000 + uid),
-                                ("drawn", intr, 1000 + uid)):
+        seed = 1000 + 100 * bank_slot + k
+        for label, kind in (("control", "bank"), ("drawn", "converged")):
             try:
-                with time_limit(CALL_LIMIT_S * 4):
-                    entry[label] = evaluate(cfg, tt, seed)
+                with time_limit(EVAL_LIMIT_S):
+                    entry[label] = evaluate(cfg, intr, seed, kind)
             except Exception as exc:  # noqa: BLE001 - recorded, not dropped
                 entry[label] = {"failed": repr(exc)}
         with path.open("a") as fh:
             fh.write(json.dumps(entry) + "\n")
         d = {lab: entry[lab].get("delta", np.nan) for lab in ("control", "drawn")}
+        tol = {lab: [c["atol"] for c in entry[lab].get("template_calls", [])]
+               for lab in ("control", "drawn")}  # fmt: skip
         print(f"[{time.time() - t_start:6.0f} s] k {k:2d} index {i}: delta control "
-              f"{d['control']:+.3f} drawn {d['drawn']:+.3f}", flush=True)
+              f"{d['control']:+.3f} drawn {d['drawn']:+.3f}  template tol {tol}",
+              flush=True)
     return 0
 
 
