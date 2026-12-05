@@ -51,12 +51,21 @@ _STATE = {"K": None, "n_steps": []}
 
 
 def _solve_ivp_capped(fun, t_span, y0, **kwargs):
-    """`scipy.integrate.solve_ivp` with max_step = |t1 - t0| / K when K is set; records
-    the number of accepted steps."""
-    if _STATE["K"] is not None:
-        kwargs["max_step"] = abs(t_span[1] - t_span[0]) / _STATE["K"]
+    """`scipy.integrate.solve_ivp` with max_step = |t1 - t0| / K when K is an int; with K
+    a string "dN", the solver takes its own steps and the solution is resampled from its
+    dense output at N points evenly spaced between the first and last accepted step.
+    Records the number of accepted steps."""
+    K = _STATE["K"]
+    if isinstance(K, int):
+        kwargs["max_step"] = abs(t_span[1] - t_span[0]) / K
+    dense = isinstance(K, str)
+    if dense:
+        kwargs["dense_output"] = True
     sol = scipy.integrate.solve_ivp(fun, t_span, y0, **kwargs)
     _STATE["n_steps"].append(len(sol.t))
+    if dense and sol.sol is not None and len(sol.t) > 1:
+        t = np.linspace(sol.t[0], sol.t[-1], int(K[1:]))
+        sol.t, sol.y = t, sol.sol(t)
     return sol
 
 
@@ -91,7 +100,7 @@ def main() -> int:
 
     def parse(text: str) -> tuple:
         tol, k = text.split(":")
-        return float(tol), None if k == "None" else int(k)
+        return float(tol), None if k == "None" else k if k.startswith("d") else int(k)
 
     arms = ARMS if a.arms is None else tuple(map(parse, a.arms.split(",")))
     reference = REFERENCE if a.reference is None else parse(a.reference)

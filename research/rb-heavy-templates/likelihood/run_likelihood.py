@@ -33,7 +33,9 @@ import pandas as pd
 
 HERE = Path(__file__).resolve().parent
 # dot-PE checkout under test, read before dot_pe is imported
-DOTPE = Path(sys.argv[sys.argv.index("--dotpe") + 1]).resolve()
+_pre = argparse.ArgumentParser(add_help=False)
+_pre.add_argument("--dotpe", type=Path, required=True)
+DOTPE = _pre.parse_known_args()[0].dotpe.resolve()
 sys.path.insert(0, str(DOTPE))
 sys.path.insert(0, str(HERE.parent / "xode-tolerance"))
 
@@ -135,6 +137,11 @@ def _recorded(f, *args, **kwargs):
         return _ORIGINAL.hplus_hcross_by_mode_func(f, *args, **kwargs)
     finally:
         precLib.integ = installed
+        # XODE retries with a smaller tolerance on its own (waveLib `while not all_finite`,
+        # precLib `resolution_flag`); one attempt makes at most 3 solve_ivp calls
+        call["retried"] = len(n_steps) > 3
+        k = call["steps_per_interval"]
+        call["cap_short"] = isinstance(k, int) and max(n_steps, default=0) < k
 
 
 waveform.APPROXIMANTS["IMRPhenomXODE"] = _ORIGINAL._replace(
@@ -210,26 +217,37 @@ def evaluate(bank_cfg: dict, intr: dict, seed: int, signal_kind: str) -> dict:
     in_data = np.zeros(len(ed.frequencies), bool)
     in_data[ed.fslice] = True
 
-    def bank_signal() -> np.ndarray:
+    from_bin = ed.frequencies >= fbin[0]
+
+    def signal_from_bin(context) -> np.ndarray:
+        """Signal on the full grid from the first bin frequency (as the template), zero
+        outside the data band."""
         h = np.zeros_like(ed.strain)
-        from_bin = ed.frequencies >= fbin[0]
-        with xode_tolerance(template_calls[0]["atol"], template_calls[0]["rtol"]):
+        with context:
             h[:, from_bin] = wfg_signal.get_strain_at_detectors(
                 ed.frequencies[from_bin], dict(par))
         h[:, ~in_data] = 0.0  # no data weight outside the data band
         return h
 
+    def bank_signal() -> np.ndarray:
+        return signal_from_bin(
+            xode_tolerance(template_calls[0]["atol"], template_calls[0]["rtol"]))
+
     h1 = np.zeros_like(ed.strain)
     CALLS.clear()
-    eps_det = None
+    eps_det, eps_calls, eps_failed = None, [], None
     if signal_kind == "converged":
-        with converged_solver():
-            h1[:, ed.fslice] = wfg_signal.get_strain_at_detectors(
-                ed.frequencies[ed.fslice], dict(par))
+        h1 = signal_from_bin(converged_solver())
         signal_calls = list(CALLS)
         if template_calls:
-            h_bank = bank_signal()
-            eps_det = float(np.sqrt(inner(ed, h_bank - h1, h_bank - h1) / inner(ed, h1, h1)))
+            CALLS.clear()
+            try:
+                h_bank = bank_signal()
+                eps_det = float(np.sqrt(inner(ed, h_bank - h1, h_bank - h1)
+                                        / inner(ed, h1, h1)))  # fmt: skip
+            except Exception as exc:  # noqa: BLE001 - recorded; Δ is kept
+                eps_failed = repr(exc)
+            eps_calls = list(CALLS)
     else:
         if template_calls:
             h1 = bank_signal()
@@ -267,8 +285,9 @@ def evaluate(bank_cfg: dict, intr: dict, seed: int, signal_kind: str) -> dict:
            "dotpe": {"d_h_1Mpc": dh_rb, "h_h_1Mpc": hh_rb, "lnl": lnl(dh_rb, hh_rb)},
            "exact": {"d_h_1Mpc": dh_x, "h_h_1Mpc": hh_x, "lnl": lnl(dh_x, hh_x)},
            "delta": lnl(dh_rb, hh_rb) - lnl(dh_x, hh_x),
-           "eps_det": eps_det,
-           "signal_calls": signal_calls, "template_calls": template_calls}  # fmt: skip
+           "eps_det": eps_det, "eps_failed": eps_failed,
+           "signal_calls": signal_calls, "template_calls": template_calls,
+           "eps_calls": eps_calls}  # fmt: skip
 
     def settings(calls: list[dict]) -> set:
         return {(c["atol"], c["rtol"], c["f0"], c["steps_per_interval"]) for c in calls}
@@ -280,10 +299,14 @@ def evaluate(bank_cfg: dict, intr: dict, seed: int, signal_kind: str) -> dict:
     elif signal_kind == "bank" and settings(signal_calls) != settings(template_calls):
         out["failed"] = "control signal differs from the template's XODE settings or start"
     elif signal_kind == "converged" and settings(signal_calls) != {
-            (TOL_CONV, TOL_CONV, float(ed.frequencies[ed.fslice][0]), STEPS_CONV)}:
+            (TOL_CONV, TOL_CONV, float(ed.frequencies[from_bin][0]), STEPS_CONV)}:
         out["failed"] = "signal not at the converged settings"
-    elif "unknown" in {c["steps_per_interval"] for c in signal_calls + template_calls}:
+    elif "unknown" in {c["steps_per_interval"]
+                       for c in signal_calls + template_calls + eps_calls}:
         out["failed"] = "XODE step cap not identified"
+    if eps_calls and settings(eps_calls) != settings(template_calls):
+        out["eps_det"] = None
+        out["eps_failed"] = "bank waveform for ε_det differs from the template's settings"
     return out
 
 
@@ -321,6 +344,8 @@ def main() -> int:
               "xode_steps_per_interval_at_start": steps_per_interval(),
               "cogwheel": [getattr(cogwheel, "__version__", "?"), cogwheel.__file__],
               "script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+              "run_tolerance_sha256": hashlib.sha256(
+                  (HERE.parent / "xode-tolerance/run_tolerance.py").read_bytes()).hexdigest(),
               "dirty_research": bool(subprocess.run(
                   ["git", "-C", str(HERE), "status", "--porcelain", "."],
                   capture_output=True, text=True).stdout.strip()),
