@@ -111,3 +111,18 @@ Profile `pe`: 8 cores, 128000 MB, `physics-medium`, `-W` 6 h. Expected wall time
    and f83123f (seed pool) change nothing at their defaults. Named as a limitation.
 3. GW240507's incoherent selection changes with the fix. Named. Its effect is part of what the
    control tests.
+
+## Commands
+
+```bash
+A=artifacts/research/rb-reference-time/reruns
+python research/rb-reference-time/reruns/compare_runs.py \
+  <o4b>/artifacts/pe/dotpe/GW240507_041632/run_6 $A/GW240507_041632 --ess 339 --json $A/cmp_GW240507.json
+python research/rb-reference-time/reruns/compare_runs.py \
+  <o4b>/artifacts/pe/dotpe/GW240531_040326/run_2 $A/GW240531_040326 --json $A/cmp_GW240531_prod.json
+python research/rb-reference-time/reruns/compare_runs.py \
+  <o4b>/artifacts/pe/cogwheel/GW240531_040326/CartesianIntrinsicIASPrior/GW240531_040326/run_1 \
+  $A/GW240531_040326 --json $A/cmp_GW240531_cogwheel.json
+```
+
+n_ess = 339 is production's min(`n_effective_i` 339.27, `n_effective_e` 1208.4), rounded down.

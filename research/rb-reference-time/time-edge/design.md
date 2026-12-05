@@ -52,7 +52,7 @@ The terms of E1, and in addition:
 
 1. For each run, how does Δ vary across the prior? Δ against the arrival time in the reference
    detector minus τ_ref of that detector (signed, in ms), one curve per run, with the prior edges
-   ±dt0 marked.
+   (t0_refdet − τ_ref,refdet) ± dt0 marked.
 2. How low is the exact log-likelihood where |Δ| is large? The exact lnL against the same axis,
    same curves.
 
