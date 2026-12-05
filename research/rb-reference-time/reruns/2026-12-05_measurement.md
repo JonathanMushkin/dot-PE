@@ -3,10 +3,13 @@
 The fix places the relative-binning reference waveform of each detector at the arrival time of
 the reference parameters in that detector. The coherent- and incoherent-stage reports show that
 it corrects the log-likelihood of individual samples. This report shows what it does to whole
-runs: one run in which the old code lost likelihood, and one control run in which the loss was
-small. It answers the request's acceptance tests 2 and 3.
+runs, for the two runs named in the request's acceptance tests 2 and 3: GW240531_040326, where
+the request found losses of up to 5 nat per sample, and GW240507_041632, where it found the
+smallest losses, 0.4 to 1.9 nat. The request calls the second its control; it is not one of
+the ten control runs of the coherent-stage report.
 
-Both reruns used dot-PE commit 3950b09 (branch `fix/rb-reference-time`) and copy their production
+Both reruns used the fix of dot-PE commit 3950b09 (branch `fix/rb-reference-time`; the reruns
+record the worktree commit b0b9971, whose `dot_pe` is identical to 3950b09) and copy their production
 run's `run_kwargs.json`, with only the dot-PE code and the output folder changed. The production
 runs, read in place, are GW240531_040326 `run_2` of o4b-pe-paper (made by dot-PE 6f6739f) and
 GW240507_041632 `run_6` (made by 4516a13). Both have the same `get_summary` as the base commit
@@ -25,7 +28,9 @@ production is below twice the divergence expected from sampling noise alone.
 
 ## Predictions and accept numbers
 
-The design fixed these numbers before the reruns were submitted. GW240531_040326 is accepted if
+The predictions, quoted from `design.md`, are "best fit near cogwheel's" for GW240531_040326
+and "posterior unchanged within sampling noise" for GW240507_041632. The design fixed these
+numbers before the reruns were submitted. GW240531_040326 is accepted if
 its largest `bestfit_lnlike` is at least 45.1 nat: 45.58 nat, the exact best fit of production's
 best sample from the coherent-stage experiment, minus that experiment's tolerance of 0.5 nat.
 GW240507_041632 is accepted if each marginal's divergence from production is at most twice
@@ -72,14 +77,14 @@ Did the GW240531_040326 posterior move?
 
 ![GW240531_040326 marginals](figs/e4_fig2_marginals_GW240531.png)
 
-It moved most in distance, toward smaller values (divergence from production 0.053 bits, against
-a noise floor of 0.002 bits), and less in chirp mass, mass ratio, effective spin and inclination
-(0.015 to 0.023 bits). It did not move closer to cogwheel overall: the divergence from cogwheel
-is 0.12 bits in chirp mass and 0.07 in distance for the rerun, against 0.11 and 0.04 for
-production. Much of that divergence comes from cogwheel's long tails, visible in the chirp-mass
-and effective-spin panels, which the dot-PE runs do not have.
+Not beyond sampling noise. The largest divergence from production is in distance, 0.053 bits,
+and the others are 0.015 to 0.023 bits. By the rule used for GW240507_041632, with 305 samples,
+production's smaller effective sample size, twice floor_ess is 0.12 to 0.13 bits for every
+marginal, above all five divergences. The divergences from cogwheel are 0.12 bits in chirp
+mass and 0.07 bits in distance for the rerun, against 0.11 and 0.04 bits for production; the
+differences between these are also within that noise.
 
-Are the marginals of GW240507_041632, the control run, within sampling noise?
+Are the marginals of GW240507_041632 within sampling noise?
 
 ![GW240507_041632 marginals](figs/e4_fig3_marginals_GW240507.png)
 
@@ -102,36 +107,37 @@ All numbers, by run:
 | GW240531_040326, rerun against cogwheel | 0.125 | 0.045 | 0.091 | 0.073 | |
 | GW240531_040326, production against cogwheel | 0.106 | 0.022 | 0.077 | 0.041 | |
 | GW240507_041632, rerun against production | 0.003 | 0.015 | 0.009 | 0.004 | 0.004 |
-| GW240507_041632, 2 × floor_ess | 0.086 | 0.107 | 0.116 | 0.114 | 0.099 |
+| GW240531_040326, 2 × floor_ess (305 samples) | 0.119 | 0.126 | 0.134 | 0.126 | 0.120 |
+| GW240507_041632, 2 × floor_ess (339 samples) | 0.086 | 0.107 | 0.116 | 0.114 | 0.099 |
 
 ## Wall time and memory
 
 The design's rule that the wall time be at most 1.2 times production's fails: 1.31 times for
-GW240531_040326 and 1.49 times for GW240507_041632. Neither difference comes from the fix, whose
-only added work is in the setup stage, which took 44 s against 36 s and 23 s against 25 s.
+GW240531_040326 and 1.49 times for GW240507_041632. These timings cannot isolate the fix. The fix
+adds work only in the setup stage, which took 44 s against 36 s (GW240531_040326) and 23 s
+against 25 s (GW240507_041632).
 
-For GW240531_040326 the comparison is not like for like. Production loaded precomputed incoherent
-results (its incoherent stage took 0.4 s), while the rerun computed them (2958 s). The rerun's
-coherent stage was faster, 3218 s against 4605 s, because 135,896 templates survived the
-incoherent stage against 245,865 in production.
+For GW240531_040326 the comparison is not like for like: production loaded precomputed
+incoherent results (its incoherent stage took 0.4 s), while the rerun computed them (2958 s).
+Its coherent stage took 3218 s against production's 4605 s, with 135,896 templates surviving the
+incoherent stage against 245,865.
 
 For GW240507_041632 the rerun's coherent stage took 9022 s for 393 blocks of 512 templates, 23.0
-s per block. Production ran 409 blocks in at most 6723 s, at most 16.4 s per block, and an earlier
-o4b-pe-paper rerun of the same production inputs (job 833282, 2026-11-26) took 8012 s, 19.6 s per
-block. The time per block thus varies by 40 % between jobs on the same inputs, which covers the
-difference. Peak memory was 33.2 and 31.3 GB, within the 128 GB limit.
+s per block. On production's own inputs (409 blocks), production took at most 16.4 s per block
+and an o4b-pe-paper rerun of those inputs (job 833282, 2026-11-26) 19.6 s per block, a spread of
+20 % between two jobs on the same inputs. Peak memory was 33.2 and 31.3 GB, within the 128 GB
+limit.
 
 ## Observations after the experiment
 
 In GW240531_040326 the rerun's ln Z of 2.86 is within 0.4 of cogwheel's 3.25, against −0.42 in
-production. In GW240507_041632, the control, ln Z rose by 1.0 and the largest best fit by 2.0 nat;
-the coherent-stage experiment found losses of 0.4 to 1.9 nat in that run's samples before the fix.
+production. In GW240507_041632 ln Z rose by 1.0 and the largest best fit by 2.0 nat; the request measured
+losses of 0.4 to 1.9 nat in that run's samples before the fix.
 
 ## Limitations
 
-Two runs were repeated, once each, so there is no measure of run-to-run spread for the
-GW240531_040326 posterior shift; the floor of 0.002 bits counts only histogram noise of the 10,000
-resampled samples. The wall times come from different hosts and are not timing benchmarks. Code
+Two runs were repeated, once each. The sampling-noise rule uses draws of the effective sample
+size from production's posterior; it is not a measured spread between repeated runs. The wall times come from different hosts and are not timing benchmarks. Code
 changes between production's commits and the fix commit other than the fix (masks of numerically
 broken rows: dce2acd, 4516a13, 2130054) can drop rows; `mp_inference` does not log how many.
 

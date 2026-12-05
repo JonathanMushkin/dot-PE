@@ -90,7 +90,7 @@ def load_e2(d: Path) -> list[dict]:
 def scatter(rows, xkey, ykey, sets, xlabel, ylabel, path, hline=None, title=None,
             unit="samples"):
     """Scatter of `ykey` against `xkey` for the given sets, one color per set."""
-    fig, ax = plt.subplots(figsize=(6.4, 4.2))
+    fig, ax = plt.subplots(figsize=(6.4, 5.0))
     for s in sets:
         sel = [r for r in rows if r["set"] == s]
         ax.scatter([r[xkey] for r in sel], [r[ykey] for r in sel], s=14, alpha=0.8,
@@ -102,7 +102,7 @@ def scatter(rows, xkey, ykey, sets, xlabel, ylabel, path, hline=None, title=None
     ax.set_ylabel(ylabel)
     if title:
         ax.set_title(title, fontsize=10)
-    ax.legend(fontsize=8)
+    ax.legend(fontsize=7, loc="upper center", bbox_to_anchor=(0.5, -0.16), frameon=False)
     ax.grid(alpha=0.3)
     fig.tight_layout()
     fig.savefig(path, dpi=130)
@@ -180,7 +180,7 @@ def main() -> int:
         scatter(rows, "offset", "deficit", ["control", "handoff", "sweep"], X_ROW,
                 "relative shortfall of (d|h), 1 − dot-PE / exact",
                 a.figdir / f"e1_{t}_fig3_shortfall.png", hline=[0.0],
-                title=f"{STATE[t]}; rank correlation over the 12 non-control runs: "
+                title=f"{STATE[t]}\nrank correlation over the 12 non-control runs: "
                       f"{rho:.2f} ({n} samples)")  # fmt: skip
         if a.before_e1:
             paired(load_e1(a.before_e1), rows, "delta", lambda r: (r["event"], r["name"]),
@@ -220,9 +220,9 @@ def main() -> int:
                 unit="combinations", title=STATE[t])  # fmt: skip
         rho, n = spearman(vals, "abs_tau", "deficit_inc")
         scatter(vals, "abs_tau", "deficit_inc", ["control", "handoff", "sweep"], X_REF,
-                "relative shortfall of the maximum, 1 − dot-PE / exact",
+                "relative shortfall of the maximum",
                 a.figdir / f"e2_{t}_fig3_shortfall.png", hline=[0.0],
-                title=f"{STATE[t]}; rank correlation over the 12 non-control runs: "
+                title=f"{STATE[t]}\nrank correlation over the 12 non-control runs: "
                       f"{rho:.2f} ({n} combinations)",
                 unit="combinations")  # fmt: skip
         if a.before_e2:

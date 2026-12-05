@@ -59,8 +59,11 @@ def marginals(event: str, path: Path) -> None:
                         label=name)  # fmt: skip
         ax.set_xlabel(label)
         ax.set_yticks([])
+        ax.xaxis.set_major_locator(plt.MaxNLocator(4))
     axes[0].legend(fontsize=8)
-    fig.suptitle(f"{event}: posterior marginals", fontsize=10)
+    axes[0].set_ylabel("probability density")
+    fig.suptitle(f"{event}: posterior marginals, production (before the fix) and rerun (after "
+                 "the fix)", fontsize=10)  # fmt: skip
     fig.tight_layout()
     fig.savefig(path, dpi=130)
     plt.close(fig)
@@ -85,7 +88,7 @@ def main() -> int:
                label=f"cogwheel largest log-likelihood ({cog['lnl'].max():.2f})")  # fmt: skip
     ax.set_xlabel("log-likelihood maximized over distance (bestfit_lnlike) [nat]")
     ax.set_ylabel("posterior samples")
-    ax.set_title(f"{ev}: best fit per posterior sample", fontsize=10)
+    ax.set_title(f"{ev}: best fit per posterior sample, before and after the fix", fontsize=10)
     ax.legend(fontsize=7)
     fig.tight_layout()
     fig.savefig(figdir / "e4_fig1_bestfit.png", dpi=130)
