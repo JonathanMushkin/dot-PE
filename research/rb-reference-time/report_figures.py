@@ -31,7 +31,7 @@ THREE_ROUTES = Path(
 COLORS = {"control": "#2a7f62", "handoff": "#c8553d", "sweep": "#3d6fc8"}
 # legend text: each group of runs named by what defines it (`events.json` keys are internal)
 LABELS = {
-    "control": "3 runs, reference within 2.4 ms of tcoarse",
+    "control": "10 control runs, reference within 3.3 ms of tcoarse",
     "handoff": "6 runs of the bestfit_offset study",
     "sweep": "6 runs spanning 12-87 ms",
 }

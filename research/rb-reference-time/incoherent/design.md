@@ -149,3 +149,11 @@ against its error before, with the no-change diagonal. Every figure's title now 
 it shows (before the fix, dot-PE 2032732; after the fix, dot-PE 3950b09). No measure, sample or
 threshold changes.
 
+
+## Note, 2026-12-05 (after results), ten control runs
+
+At the user's request ("you must test at least 10"), the control group grows from three to ten
+runs: the seven pool runs with the next-smallest largest reference arrival time (2.5 to 3.2 ms),
+appended by `choose_events.py --extra-controls 7`. The other twelve runs are unchanged. The
+seven new runs go through the same test on both commits; the prediction and disproof clauses
+for control runs apply to all ten.

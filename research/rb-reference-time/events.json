@@ -284,5 +284,138 @@
   "repo": "o4a-pe-paper",
   "set": "sweep",
   "quantile": 1.0
+ },
+ "GW231102_052214": {
+  "rundir": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/dotpe/GW231102_052214/run_0",
+  "tgps": 1382937752.4,
+  "detectors": [
+   "H",
+   "L"
+  ],
+  "t_geocenter_0": -0.0019106799631761337,
+  "tau_ref_ms": {
+   "H": -2.5063469571156745,
+   "L": -0.841279926995015
+  },
+  "max_abs_tau_ref_ms": 2.5063469571156745,
+  "has_samples": true,
+  "has_extrinsic": true,
+  "repo": "o4a-pe-paper",
+  "set": "control",
+  "added": "2026-12-05"
+ },
+ "GW241109_115924": {
+  "rundir": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/pe/dotpe/GW241109_115924/run_0",
+  "tgps": 1415188782.9,
+  "detectors": [
+   "H",
+   "V"
+  ],
+  "t_geocenter_0": -0.01594090063622163,
+  "tau_ref_ms": {
+   "H": 2.630965483538018,
+   "V": -2.5551617204409105
+  },
+  "max_abs_tau_ref_ms": 2.630965483538018,
+  "has_samples": true,
+  "has_extrinsic": true,
+  "repo": "o4b-pe-paper",
+  "set": "control",
+  "added": "2026-12-05"
+ },
+ "GW230803_033412": {
+  "rundir": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/dotpe/GW230803_033412/run_0",
+  "tgps": 1375068870.4,
+  "detectors": [
+   "H",
+   "L"
+  ],
+  "t_geocenter_0": -0.01994491904104599,
+  "tau_ref_ms": {
+   "H": 0.7550838215773549,
+   "L": -2.756404576407318
+  },
+  "max_abs_tau_ref_ms": 2.756404576407318,
+  "has_samples": true,
+  "has_extrinsic": true,
+  "repo": "o4a-pe-paper",
+  "set": "control",
+  "added": "2026-12-05"
+ },
+ "GW230930_110730": {
+  "rundir": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/dotpe/GW230930_110730/run_0",
+  "tgps": 1380107268.4,
+  "detectors": [
+   "H",
+   "L"
+  ],
+  "t_geocenter_0": -0.007722009801432795,
+  "tau_ref_ms": {
+   "H": 1.3863931101647502,
+   "L": 2.7994344318476028
+  },
+  "max_abs_tau_ref_ms": 2.7994344318476028,
+  "has_samples": true,
+  "has_extrinsic": true,
+  "repo": "o4a-pe-paper",
+  "set": "control",
+  "added": "2026-12-05"
+ },
+ "GW231226_101520": {
+  "rundir": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/dotpe/GW231226_101520/run_1",
+  "tgps": 1387620938.3,
+  "detectors": [
+   "H",
+   "L"
+  ],
+  "t_geocenter_0": 0.019761677110993393,
+  "tau_ref_ms": {
+   "H": -1.0059409373159787,
+   "L": 2.9985235159503585
+  },
+  "max_abs_tau_ref_ms": 2.9985235159503585,
+  "has_samples": true,
+  "has_extrinsic": true,
+  "repo": "o4a-pe-paper",
+  "set": "control",
+  "added": "2026-12-05"
+ },
+ "GW241220_062146": {
+  "rundir": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/pe/dotpe/GW241220_062146/run_2",
+  "tgps": 1418710924.5,
+  "detectors": [
+   "H",
+   "L"
+  ],
+  "t_geocenter_0": -0.0013946237784170452,
+  "tau_ref_ms": {
+   "H": -2.4573188486904853,
+   "L": -3.1857575437981995
+  },
+  "max_abs_tau_ref_ms": 3.1857575437981995,
+  "has_samples": true,
+  "has_extrinsic": true,
+  "repo": "o4b-pe-paper",
+  "set": "control",
+  "added": "2026-12-05"
+ },
+ "GW230729_082317": {
+  "rundir": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/dotpe/GW230729_082317/run_0",
+  "tgps": 1374654215.2,
+  "detectors": [
+   "H",
+   "L"
+  ],
+  "t_geocenter_0": -0.013626308314913321,
+  "tau_ref_ms": {
+   "H": -0.6197910071159777,
+   "L": -3.241122654621202
+  },
+  "max_abs_tau_ref_ms": 3.241122654621202,
+  "has_samples": true,
+  "has_extrinsic": true,
+  "repo": "o4a-pe-paper",
+  "set": "control",
+  "added": "2026-12-05"
  }
 }
