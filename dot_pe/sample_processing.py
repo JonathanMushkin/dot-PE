@@ -905,7 +905,7 @@ class IntrinsicSampleProcessor:
         par_dic = self.likelihood.par_dic_0 | getattr(self.likelihood, "_ref_dic", {})
         if reference_arrival_times_d is None:
             reference_arrival_times_d = self.get_reference_arrival_times()
-        tau_d = np.asarray(reference_arrival_times_d, dtype=float)
+        total_delays_d = np.asarray(reference_arrival_times_d, dtype=float)
         frequencies = self.likelihood.event_data.frequencies
         fbin = self.likelihood.fbin
 
@@ -925,8 +925,10 @@ class IntrinsicSampleProcessor:
         h0_mpb *= shift_fbin
 
         # Reference per detector, at that detector's arrival time
-        arrival_df = np.exp(-2j * np.pi * tau_d[:, None] * frequencies[None, :])
-        arrival_db = np.exp(-2j * np.pi * tau_d[:, None] * fbin[None, :])
+        arrival_df = np.exp(
+            -2j * np.pi * total_delays_d[:, None] * frequencies[None, :]
+        )
+        arrival_db = np.exp(-2j * np.pi * total_delays_d[:, None] * fbin[None, :])
         d_h0_dmpf = (
             self.likelihood.event_data.blued_strain[:, np.newaxis, np.newaxis, :]
             * h0_mpf.conj()[np.newaxis]
