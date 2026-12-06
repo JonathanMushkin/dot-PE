@@ -138,7 +138,7 @@ A report with any flagged item is fixed and checked again. It is not shown to th
 
 The user is not available to approve each step. In place of "agreed with the user":
 
-- A design is approved when it is committed and pushed on branch `gpu-v2`, a separate reviewer
+- A design is approved when it is committed and pushed on the experiment's branch, a separate reviewer
   agent has read it against this protocol and the gates below, its findings are resolved, and the
   approval is a dated row in `research/progress.md`. No result of the experiment may exist before
   that row.
