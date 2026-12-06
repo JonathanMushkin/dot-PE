@@ -44,7 +44,11 @@ Cost per bank waveform (378 frequencies):
 | with the fix | 0.018 s | 1.2 s | 1.6 s |
 | released | 0.007 s | 0.14 s | 0.18 s |
 
+GW231102_052214 run_0, 21 posterior rows, with waveforms computed fresh (production banks not yet regenerated). Starting the waveform at 15 Hz (bank) or at 20 Hz (data) now gives the same lnL. For example, drawn_13 is 21.54 vs 21.56; before the fix it was 27.73 vs 20.90.
+
 ### Not fixed
+
+- **Templates whose f_ref = 50 Hz is far above f_ISCO have no converged XODE waveform.** The precession ODE is integrated backward from f_ref through the merger region, and the waveform changes at order 1 with the tolerance under any solver setting. GW231102's max-posterior template (223 + 41 M☉, f_ISCO ≈ 17 Hz) is one: lnL 30.2 stored, −38.0 with the fix, and neither waveform is determined. Possible remedies (a lower f_ref for heavy banks, excluding such templates, another model) need a separate decision.
 
 - In roughly 2 % of templates (heavy, or mass ratio near 0.1, with f_ref above f_ISCO), XODE's waveform changes between tolerance 1e-6 and 1e-7 under any solver setting.
 - Relative-binning errors of up to about 50 nat in very_low_q_bank_57 (q < 0.14), against references without in-plane spins. These are independent of this fix, and the control shows them before and after.

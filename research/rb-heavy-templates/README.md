@@ -9,6 +9,8 @@
 > - Problem report: `likelihood/2026-12-06_problem.md`
 > - Solution report: `likelihood/2026-12-06_solution.md`
 > - Steps and explorations: `progress.md`
+> - Open: templates with f_ref = 50 Hz far above f_ISCO have no converged XODE waveform (the
+>   GW231102_052214 max-posterior template is one); `progress.md`, 2026-12-06 05:03–05:05.
 > - `xode-tolerance/` and `xode-cost/` are superseded (their reference was not converged; dated
 >   notes in their designs).
 >
