@@ -63,10 +63,18 @@ def delta(entry: dict, label: str) -> float:
     return float(e["delta"])
 
 
+def eps_valid(entry: dict) -> float | None:
+    """ε_det of a converged-signal evaluation that did not fail; None otherwise."""
+    e = entry.get("drawn") or {}
+    return None if e.get("failed") else e.get("eps_det")
+
+
 def eps_problem(problem: dict) -> dict:
     """ε_det of the problem run per (bank, k): the x axis of figures 1, 2 and 4."""
-    return {(b, r["k"]): (r.get("drawn") or {}).get("eps_det")
-            for b, d in problem.items() for r in d["rows"]}  # fmt: skip
+    return {(b, r["k"]): eps_valid(r) for b, d in problem.items() for r in d["rows"]}
+
+
+X_NONE = 2.5e-4  # x position of templates without ε_det (converged evaluation failed)
 
 
 def summary(run: str, data: dict) -> dict:
@@ -117,7 +125,18 @@ def summary(run: str, data: dict) -> dict:
         "drawn_median_abs": float(np.median(np.abs(ok_d))),
         "control_median_abs": float(np.median(np.abs(ok_c))),
     }  # fmt: skip
-    eps = np.array([(r.get("drawn") or {}).get("eps_det") or np.nan
+    same = [r for d in data.values() for r in d["rows"] if np.isfinite(delta(r, "drawn"))]
+    cs = np.array([delta(r, "control") for r in same])
+    out["total"] |= {
+        "same_set_n": len(same),
+        "same_set_control_above_1": int(np.sum(np.abs(cs) > 1)),
+        "same_set_control_max_abs": float(np.max(np.abs(cs))),
+        "same_set_drawn_above_control_max": int(np.sum(
+            np.abs([delta(r, "drawn") for r in same]) > np.max(np.abs(cs)))),
+        "conv_tol_1e-6_valid": sum((r.get("drawn") or {}).get("conv_tol") == 1e-6
+                                   for r in same),
+    }  # fmt: skip
+    eps = np.array([eps_valid(r) or np.nan
                     for d in data.values() for r in d["rows"]], float)  # fmt: skip
     ok_e = eps[np.isfinite(eps)]
     out["eps_det"] = {"n": len(ok_e), "median": float(np.median(ok_e)),
@@ -141,17 +160,21 @@ def legend_below(fig, ax, n=2):
 def scatter_delta(data: dict, eps_x: dict, label: str, title: str, path: Path) -> None:
     fig, ax = plt.subplots(figsize=(7, 5.2))
     fig.subplots_adjust(bottom=0.27)
-    n_missing, y_all = 0, [1.0]
+    n_missing, n_none, y_all = 0, 0, [1.0]
     for b, d in data.items():
         xs, ys, mk = [], [], []
         for r in d["rows"]:
             x, y = eps_x.get((b, r["k"])), delta(r, label)
-            if x is None or not np.isfinite(y):
+            if not np.isfinite(y):
                 n_missing += 1
                 continue
+            if x is None:
+                x = X_NONE
+                n_none += 1
             xs.append(x)
             ys.append(y)
-            mk.append((r.get("drawn") or {}).get("conv_tol") == 1e-6)
+            mk.append(eps_valid(r) is not None
+                      and (r.get("drawn") or {}).get("conv_tol") == 1e-6)
         xs, ys, mk = np.array(xs, float), np.array(ys, float), np.array(mk, bool)
         y_all += list(np.abs(ys))
         ax.scatter(xs[~mk], ys[~mk], s=16, color=COLORS[b], marker=MARKERS[b],
@@ -163,11 +186,15 @@ def scatter_delta(data: dict, eps_x: dict, label: str, title: str, path: Path) -
         ax.axhline(y, color="0.4", lw=0.8, ls="--")
     ax.set_xscale("log")
     ax.set_yscale("symlog", linthresh=0.1)
+    if n_none:
+        ax.axvspan(X_NONE / 1.6, X_NONE * 1.6, color="0.9", zorder=0)
+        ax.text(X_NONE, 0.995, f"no ε_det ({n_none})", ha="center", va="top", fontsize=7,
+                transform=ax.get_xaxis_transform())  # fmt: skip
     y_max = 2.0 * max(y_all)
     ax.set_ylim(-y_max, y_max)
     ax.set_xlabel("ε_det of the bank waveform without the fix (problem run)")
     ax.set_ylabel("Δ = lnL_dotPE − lnL_exact  [nat]")
-    ax.set_title(title + (f"\n({n_missing} templates without Δ or ε_det not shown)"
+    ax.set_title(title + (f"\n({n_missing} templates without Δ not shown)"
                           if n_missing else ""), fontsize=10)  # fmt: skip
     ax.grid(alpha=0.25, lw=0.5)
     legend_below(fig, ax, n=2)
@@ -183,14 +210,14 @@ def bars(data: dict, title: str, path: Path) -> None:
     for j, (label, name, color) in enumerate((("drawn", "signal converged", "#0072B2"),
                                               ("control", "control (signal = bank waveform)",
                                                "#999999"))):  # fmt: skip
-        frac, fail, text = [], [], []
+        frac, text = [], []
         for b in BANKS:
-            v = np.array([delta(r, label) for r in data.get(b, {"rows": []})["rows"]])
-            ok = v[np.isfinite(v)]
-            frac.append(100 * np.mean(np.abs(ok) > 1) if len(ok) else np.nan)
-            fail.append(int(np.sum(~np.isfinite(v))))
-            text.append(f"{int(np.sum(np.abs(ok) > 1))}/{len(ok)}"
-                        + (f", {fail[-1]} failed" if fail[-1] else ""))  # fmt: skip
+            # the templates whose converged-signal evaluation did not fail, for both bars
+            rows = [r for r in data.get(b, {"rows": []})["rows"]
+                    if np.isfinite(delta(r, "drawn"))]  # fmt: skip
+            v = np.array([delta(r, label) for r in rows])
+            frac.append(100 * np.mean(np.abs(v) > 1) if len(v) else np.nan)
+            text.append(f"{int(np.sum(np.abs(v) > 1))}/{len(v)}")
         ax.bar(x + (j - 0.5) * 0.38, frac, 0.36, color=color, label=name)
         for xi, f, t in zip(x, frac, text):
             ax.text(xi + (j - 0.5) * 0.38, (0 if np.isnan(f) else f) + 0.5, t,
@@ -210,15 +237,22 @@ def eps_compare(problem: dict, solution: dict, path: Path) -> None:
     fig, ax = plt.subplots(figsize=(6.4, 5.6))
     fig.subplots_adjust(bottom=0.27)
     ep = eps_problem(problem)
+    n = 0
     for b, d in solution.items():
-        xs, ys = [], []
+        xs, ys, mk = [], [], []
         for r in d["rows"]:
-            x, y = ep.get((b, r["k"])), (r.get("drawn") or {}).get("eps_det")
+            x, y = ep.get((b, r["k"])), eps_valid(r)
             if x is not None and y is not None:
                 xs.append(x)
                 ys.append(max(y, 1e-9))
-        ax.scatter(xs, ys, s=16, color=COLORS[b], marker=MARKERS[b], edgecolor="white",
-                   linewidth=0.4, label=LABELS[b])  # fmt: skip
+                mk.append((r.get("drawn") or {}).get("conv_tol") == 1e-6)
+        xs, ys, mk = np.array(xs, float), np.array(ys, float), np.array(mk, bool)
+        n += len(xs)
+        ax.scatter(xs[~mk], ys[~mk], s=16, color=COLORS[b], marker=MARKERS[b],
+                   edgecolor="white", linewidth=0.4, label=LABELS[b])  # fmt: skip
+        if mk.any():
+            ax.scatter(xs[mk], ys[mk], s=40, facecolor="none", edgecolor=COLORS[b],
+                       marker=MARKERS[b], linewidth=1.0)  # fmt: skip
     ax.axhline(0.005, color="0.4", lw=0.8, ls="--")
     ax.plot([1e-9, 10], [1e-9, 10], color="0.7", lw=0.6)
     ax.set_xscale("log")
@@ -227,7 +261,8 @@ def eps_compare(problem: dict, solution: dict, path: Path) -> None:
     ax.set_xlabel("ε_det without the fix (problem run)")
     ax.set_ylabel("ε_det with the fix (solution run)")
     ax.set_title("4. Waveform error of the bank waveform, before and after the fix\n"
-                 "(dashed: 0.005; grey: equal)", fontsize=10)  # fmt: skip
+                 f"({n} templates; dashed: 0.005; grey: equal; open: converged at 1e-6)",
+                 fontsize=10)  # fmt: skip
     ax.grid(alpha=0.25, lw=0.5)
     legend_below(fig, ax, n=2)
     fig.savefig(path, dpi=140)

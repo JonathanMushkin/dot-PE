@@ -1,5 +1,17 @@
-# Relative-binning error for heavy templates (open question)
+# Precessing bank waveforms (IMRPhenomXODE) and dot-PE's likelihood
 
+> **Status (2026-12-06).** Fixed on this branch, pending review and bank regeneration.
+> IMRPhenomXODE fits its precession angles with splines through the ODE solver's accepted
+> steps only; at cogwheel's tolerance (1e-3) there are as few as 9, and precessing waveforms
+> change by up to order 1 with the tolerance and the first frequency. The fix
+> (`dot_pe/xode_settings.py`) resamples the solver's output, sets the tolerance to 1e-6, and
+> repeats a stalled solve at a looser tolerance.
+> - Problem report: `likelihood/2026-12-06_problem.md`
+> - Solution report: `likelihood/2026-12-06_solution.md`
+> - Steps and explorations: `progress.md`
+> - `xode-tolerance/` and `xode-cost/` are superseded (their reference was not converged; dated
+>   notes in their designs).
+>
 > **Decision (2026-12-05).** Exploration traced the GW231102_052214 production errors to
 > the precessing-waveform model, not to relative binning: IMRPhenomXODE, called by cogwheel
 > with integration tolerance 1e-3, gives waveforms that depend on the first frequency of the
