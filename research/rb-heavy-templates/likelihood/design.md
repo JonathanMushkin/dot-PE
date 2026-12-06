@@ -247,7 +247,7 @@ jobs at once. Outputs under `artifacts/research/rb-heavy-templates/likelihood/<p
   does not remove this, and such templates are expected among the solution run's |Δ| > 1.
 - 2026-12-06 04:40, after the runs, correction to the 01:45 note: "1e-7 with K = 1600 against
   K = 3200 differs by at most 2e-4" was read from 204 templates while jobs 165494–165501 were
-  running. On all 353 templates with both (job 165501 stopped at 14 of 50), the difference is
+  running. On all 353 templates with both (job 165501 stopped at 15 of 50), the difference is
   at most 1e-3 for 351, and 0.0015 and 0.026 for two (low_q_bank_57 569987, bank_58 855420; for
   the second, tolerance 1e-8 with K = 3200 also differs by 0.024). K_c was not changed; the
   reports state this.
