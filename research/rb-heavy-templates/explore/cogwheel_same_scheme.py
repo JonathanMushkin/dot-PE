@@ -15,8 +15,10 @@ parameters and distance by six routes:
 6. `exact_from_15`: full grid, waveform evaluated from 15 Hz; the data have zero weight
    below 20 Hz.
 
-All routes share `par_dic_0`, the ASD drift and the waveform settings (IMRPhenomXODE,
-cogwheel's tolerance 1e-3).
+All routes share `par_dic_0`, the ASD drift and the waveform settings (IMRPhenomXODE with the
+settings of the dot-PE checkout imported: before `dot_pe/xode_settings.py`, cogwheel's
+tolerance 1e-3; after it, dot-PE's settings, applied to cogwheel's routes too). The `dotpe`
+route uses the production bank's stored waveforms.
 """
 
 from __future__ import annotations
@@ -52,6 +54,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--event", required=True)
     ap.add_argument("--run", required=True)
+    ap.add_argument("--tag", default="", help="suffix of the output file")
     a = ap.parse_args()
     rd = DOTPE / a.event / a.run
     kw = json.loads((rd / "run_kwargs.json").read_text())
@@ -114,7 +117,7 @@ def main() -> int:
         print(f"{name:20s} " + " ".join(f"{k} {v:8.2f}" for k, v in r.items()
                                         if isinstance(v, float)), flush=True)
     OUT.mkdir(parents=True, exist_ok=True)
-    (OUT / f"cogwheel_same_scheme_{a.event}.json").write_text(json.dumps(
+    (OUT / f"cogwheel_same_scheme_{a.event}{a.tag}.json").write_text(json.dumps(
         {"event": a.event, "rundir": str(rd), "fbin_dotpe_first": float(lk.fbin[0]),
          "fbin_own_first": float(lk_own.fbin[0]), "rows": out}, indent=1))
     return 0
