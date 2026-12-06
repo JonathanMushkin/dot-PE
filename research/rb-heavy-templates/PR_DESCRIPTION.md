@@ -44,7 +44,10 @@ Cost per bank waveform (378 frequencies):
 | with the fix | 0.018 s | 1.2 s | 1.6 s |
 | released | 0.007 s | 0.14 s | 0.18 s |
 
-GW231102_052214 run_0, 21 posterior rows, with waveforms computed fresh (production banks not yet regenerated). Starting the waveform at 15 Hz (bank) or at 20 Hz (data) now gives the same lnL. For example, drawn_13 is 21.54 vs 21.56; before the fix it was 27.73 vs 20.90.
+Dependence on the first frequency (15 Hz, as the banks; 20 Hz, as the event data), `explore/start_check.py` (exploration):
+
+- 800 bank templates (100 per bank, a draw not used elsewhere): the relative difference between the two waveforms has median 3.2e-4 with released XODE (27 templates above 5e-3, largest 0.11) and 1.1e-7 with the fix (largest 3.0e-3).
+- GW231102_052214 run_0, 271 posterior draws, lnL computed fresh (production banks not regenerated): with the fix, |lnL from 15 Hz − lnL from 20 Hz| has median 0.002 nat, 0 above 1 nat, largest 0.90; no call failed. With released XODE, 9 of the 225 draws that completed differ by more than 1 nat, and 46 draws have a failed call.
 
 ### Not fixed
 
