@@ -226,7 +226,7 @@ def eps_compare(problem: dict, solution: dict, path: Path) -> None:
     ax.set_xlim(1e-4, 5)
     ax.set_xlabel("ε_det without the fix (problem run)")
     ax.set_ylabel("ε_det with the fix (solution run)")
-    ax.set_title("Waveform error of the bank waveform, before and after the fix\n"
+    ax.set_title("4. Waveform error of the bank waveform, before and after the fix\n"
                  "(dashed: 0.005; grey: equal)", fontsize=10)  # fmt: skip
     ax.grid(alpha=0.25, lw=0.5)
     legend_below(fig, ax, n=2)
