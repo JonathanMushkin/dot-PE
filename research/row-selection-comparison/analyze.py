@@ -35,10 +35,12 @@ LABELS = {"d_L": "luminosity distance [Mpc]", "b": "best-fit log-likelihood"}
 COLORS = {"a": "#2a78c4", "b": "#7a4fc4", "c": "#1f9e74", "d": "#d4542a", "cog": "#555555"}
 
 
-def verdict(rng: list[float], band: float) -> str:
-    if rng[0] > band:
+def verdict(S: float, rng: list[float], band: float) -> str:
+    """Above if S and the 16 % end exceed `band`, within if S and the 84 % end are at or
+    below it, undetermined otherwise (`design.md`, "Glossary")."""
+    if S > band and rng[0] > band:
         return "above"
-    if rng[1] <= band:
+    if S <= band and rng[1] <= band:
         return "within"
     return "undetermined"
 
@@ -146,7 +148,7 @@ def main() -> int:
             sets[arm] = dotpe_set(rd)
             par0[arm] = read_json(rd / "Posterior.json").likelihood.par_dic_0
             t = S_with_range(sets[arm], sets["cog"], seed=10 * n + k)
-            t["verdict"] = verdict(t["S_boot_16_84"], band)
+            t["verdict"] = verdict(t["S"], t["S_boot_16_84"], band)
             t["summary"] = {key: man["arms"][arm]["summary"][key]
                             for key in ("ln_evidence", "n_effective", "n_effective_i",
                                         "n_effective_e")}  # fmt: skip

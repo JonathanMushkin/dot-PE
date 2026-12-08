@@ -110,8 +110,10 @@ needed.
   (`p2_cross_code/baseline_events.txt`), where the row limit removes little
   (`calibrate_band.py`, `band.json`). It replaces P2's B, which is over four other parameters and
   two priors and never included b. Value: see "Band" below.
-- **Above / within / undetermined**: a rule is above B' on an event if the 16 % end of its S range
-  exceeds B', within if the 84 % end is at or below B', undetermined otherwise.
+- **Above / within / undetermined**: a rule is above B' on an event if both its S and the 16 % end
+  of its S range exceed B', within if both its S and the 84 % end are at or below B', undetermined
+  otherwise. (S is a maximum, so its bootstrap range lies slightly above it; requiring both keeps
+  that offset from favouring either verdict.)
 - **Judged event**: one of the four where (a) is above B' and (d) within B', in this experiment's
   own runs. Other events are reported and not judged.
 
@@ -186,6 +188,10 @@ figure legends.
   same kind of tests (`tests/gpu/test_row_selection_modes_gpu.py`) before any run.
 - Code version: all four rules use one commit, with the reference-time fix; the recycled
   incoherent selection was made without it and is the same for the four.
+- The events are the four with the shortest production runs: o4a events with 1 or 2 banks and
+  the lowest ratios of rows passing the cut to rows kept among those eligible (2.1 × 10^3 to
+  4.1 × 10^3). They are the case most favourable to rule (b); the answer applies to these events.
+  Stated as a limitation.
 - B' is from production runs without the reference-time fix; the fix shifts b on events with
   large arrival-time offsets (rb-reference-time reports). Stated as a limitation.
 
