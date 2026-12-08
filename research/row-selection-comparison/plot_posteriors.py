@@ -22,13 +22,13 @@ from common import cogwheel_set, dotpe_set, wquantile  # noqa: E402
 
 PAR = ("d_L", "b")
 NAMES = {
-    "a": r"$\log\mathcal{L}$ selection",
-    "b": "$\\log\\mathcal{L}$ selection\n+ phase marginalization",
+    "a": r"$\ln\mathcal{L}$ selection",
+    "b": "$\\ln\\mathcal{L}$ selection\n+ phase marginalization",
     "c": "Priority sampling",
     "d": "Priority sampling\n+ phase marginalization",
     "cog": "cogwheel",
 }
-AXIS = {"d_L": r"luminosity distance $d_L$ [Mpc]", "b": r"best-fit $\log\mathcal{L}$"}
+AXIS = {"d_L": r"luminosity distance $d_L$ [Mpc]", "b": r"best-fit $\ln\mathcal{L}$"}
 
 
 # ── Plot ──
