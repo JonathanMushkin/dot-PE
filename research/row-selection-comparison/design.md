@@ -28,17 +28,20 @@ marginalization", i.e. that (b) is not enough. Prediction: on every judged event
 (b) is **above** B' (defined below).
 
 Reason, per event, from the production runs (`summary_results.json`, `n_distance_marginalizations`
-/ 10^7): 6.9 × 10^3 (GW230609_010824), 9.0 × 10^3 (GW240411_074140), 9.6 × 10^3
-(GW240613_011503) and 1.4 × 10^4 (GW240925_000956) rows pass the cut for every row kept.
-Phase marginalization makes the 10^7 limit cover roughly ten times as many rows, which still
-leaves about 10^3 rows passing for each one kept. In best-fit log-likelihood, cogwheel's 5 %
-quantile lies 16 to 24 below the largest value on these events, and the lowest b among
-production's posterior samples 7 to 10 below it (both computed 2026-12-08 from the production and
+/ 10^7; `select_events.py`, `events.json`): 2.1 × 10^3 (GW230911_195324), 3.0 × 10^3
+(GW230707_124047), 4.1 × 10^3 (GW230712_090405) and 4.1 × 10^3 (GW230814_061920) rows pass the
+cut for every row kept. Phase marginalization makes the 10^7 limit cover roughly ten times as many
+rows, which still leaves a few hundred rows passing for each one kept. In best-fit log-likelihood, cogwheel's 5 %
+quantile lies 11.8 to 20.4 below the largest value on these events, and the lowest b among
+production's posterior samples 6.9 to 13.6 below it (`events.json`, from the production and
 cogwheel samples); a tenfold larger budget lowers that floor by a few units only. So (b) is
 expected above B' through its 5 % best-fit log-likelihood quantile; the distance quantiles are the
 less certain part.
 
-Disproved if (b) is **within** B' on any judged event.
+Reading: the prediction holds if (b) is above B' on every judged event; it is disproved if (b)
+is within B' on any judged event; otherwise (some judged event undetermined, none within) it is not
+decided. With fewer than two judged events the question is reported as unanswered (a null
+result); no events are added without a dated note in this design.
 
 Rule (c) carries no prediction; it is reported.
 
@@ -128,27 +131,30 @@ Fixed for the four runs of an event:
 
 ## Events
 
-Rule, applied to o4b-pe-paper `dev/priority_sampling/p3_compromised/results.json` and `events.csv`
-(existing results, not of this experiment): events with `summary.judged` true, with production S
-over `production.shifts.IAS` (four parameters, IAS only; not the stored `summary.production_S`,
-which is over both priors) above 2B (B = 0.249 of P3), priority-sampling S over
-`priority.shifts.IAS` at or below B, and `summary.bank_envelope_cause` false. Of these 11, the four
-with the shortest `production_wall_h`:
+Rule (`select_events.py`, LSF job 313836, `events.json`), applied to o4b-pe-paper
+`dev/priority_sampling/p3_compromised/results.json` and `events.csv` (existing runs, not of this
+experiment): of P3's judged events (`summary.judged`) without the bank-edge cause
+(`summary.bank_envelope_cause` false), 67, those where the production run is above B' and P3's
+priority-sampling rerun (rule (d)) within B', with S over (d_L, b), IAS prior, and its bootstrap
+range as defined above. This keeps 62. Chosen: the four with the shortest production wall time
+(`production_wall_h`):
 
-| event | production run | production wall time [h] | banks | n_ext |
-|---|---|---|---|---|
-| GW230609_010824 | o4a-pe-paper run_0 | 4.5 | 6 | 3072 |
-| GW240411_074140 | o4b-pe-paper run_0 | 4.6 | 6 | 2048 |
-| GW240613_011503 | o4b-pe-paper run_0 | 4.8 | 6 | 2048 |
-| GW240925_000956 | o4b-pe-paper run_0 | 7.4 | 6 | 2048 |
+| event | production run | production wall time [h] | banks | n_ext | production S | P3 rule (d) S |
+|---|---|---|---|---|---|---|
+| GW230911_195324 | o4a-pe-paper run_0 | 0.9 | 2 | 2048 | 0.642 (0.638–0.645) | 0.030 (0.022–0.040) |
+| GW230707_124047 | o4a-pe-paper run_0 | 1.6 | 2 | 3072 | 0.754 (0.751–0.758) | 0.039 (0.033–0.047) |
+| GW230712_090405 | o4a-pe-paper run_2 | 2.1 | 1 | 3072 | 0.473 (0.467–0.485) | 0.097 (0.092–0.110) |
+| GW230814_061920 | o4a-pe-paper run_0 | 2.2 | 2 | 2048 | 0.471 (0.467–0.476) | 0.028 (0.029–0.043) |
 
-cogwheel runs: the `cogwheel_run` of each event in that results file. The selection uses
+cogwheel runs: the `cogwheel_run` of each event in P3's results file. The selection uses
 production and P3 runs made before the relative-binning reference-time fix (PR #26); this
 experiment's runs have the fix, which is why the judged events are defined from its own runs.
 
-Pilot (outside the result set): GW230925_143957 (o4a-pe-paper run_0, 6 banks, n_ext 2048, the next
-eligible event with n_ext 2048), all four rules in one GPU job, to measure wall time and device and
-host memory. Its posteriors are not reported.
+Pilot (outside the result set): the eligible event with the shortest wall time among those not
+chosen whose n_ext equals the largest of the chosen (3072): GW230609_010824 (o4a-pe-paper run_0,
+6 banks, n_ext 3072, 4.5 h), all four rules in one GPU job, to measure wall time and device and
+host memory. It is larger than the chosen events, so its wall time bounds theirs. Its posteriors
+are not reported.
 
 ## Band
 
@@ -164,11 +170,11 @@ figure legends.
 
 ## Figure chain
 
-1. For GW230609_010824: what do the four rules' posteriors of d_L and b look like against
+1. For GW230911_195324: what do the four rules' posteriors of d_L and b look like against
    cogwheel's? Four panels, one per rule, each with the 50 % and 90 % regions and the 1-D marginals
    of the rule and of cogwheel overlaid, the 5/50/95 % quantiles marked on the marginals, and the
    rule's n_effective and ln Z in the legend.
-2. The same for GW240411_074140, GW240613_011503 and GW240925_000956 (one figure each).
+2. The same for GW230707_124047, GW230712_090405 and GW230814_061920 (one figure each).
 3. Across events: S per rule and event with its bootstrap range, and B' as a line.
 
 ## Known confounders and how each is fixed
@@ -206,7 +212,10 @@ figure legends.
 - One GPU job at a time: pilot, then the four events in sequence. Each job runs the four rules of
   one event (`run_event.py`).
 - Before each GPU job, the same entry point on the CPU with `--dry-run` (inputs checked, keyword
-  arguments printed).
+  arguments printed). The GPU runner needs CUDA and cannot run on a CPU; the dry run, the CPU tests
+  (`tests/test_row_selection_modes.py`, which run the CPU code of the same four rules on a tiny
+  input) and `tests/gpu` on a GPU stand in for the protocol's CPU run of the same entry point
+  (decision row in `research/progress.md`).
 - Job settings: queue `short-gpu`, shared GPU, `--end-to-end` (at most 60 min, 8 cores, 96 GB host
   memory; protocol "GPU usage"); pilot `gmem` 32 GB, events the pilot's device peak + 20 % (at most
   40 GB). These runs are untimed end-to-end runs; a dated decision row records that.
@@ -215,7 +224,7 @@ figure legends.
   peak below 96 GB. If the pilot's four rules exceed 60 min, each event is split into two jobs of
   two rules, with a dated note here.
 - GPU budget: 3.1 GPU-hours used so far (research/progress.md, all rows with GPU-minutes, tallied
-  2026-12-08). This experiment: about 6 GPU-hours (tests 1, pilot 1, events 4), under the 30 h
+  2026-12-08); this excludes jobs 890308 to 934332, which that log marks as not yet logged. This experiment: about 6 GPU-hours (tests 1, pilot 1, events 4), under the 30 h
   reporting point.
 
 ## Report

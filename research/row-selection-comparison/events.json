@@ -1,0 +1,1624 @@
+{
+ "B_prime": 0.17450705058193092,
+ "n_candidates": 67,
+ "n_eligible": 62,
+ "chosen": [
+  "GW230911_195324",
+  "GW230707_124047",
+  "GW230712_090405",
+  "GW230814_061920"
+ ],
+ "pilot": "GW230609_010824",
+ "chosen_rows": [
+  {
+   "event": "GW230911_195324",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/dotpe/GW230911_195324/run_0",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW230911_195324",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/cogwheel/GW230911_195324/CartesianIntrinsicIASPrior/GW230911_195324/run_0",
+   "repo": "o4a-pe-paper",
+   "run": "run_0",
+   "wall_h": 0.926,
+   "n_banks": 2,
+   "n_ext": 2048,
+   "production_S": 0.6423461050515664,
+   "production_range": [
+    0.6376582998333249,
+    0.6447030199654369
+   ],
+   "priority_S": 0.029792868653118008,
+   "priority_range": [
+    0.021521715680588614,
+    0.039502142769105845
+   ],
+   "eligible": true,
+   "rows_per_kept": 2087.5968823,
+   "cog_b05_below_best": 11.776881224705384,
+   "prod_bmin_below_best": 6.874198375371975
+  },
+  {
+   "event": "GW230707_124047",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/dotpe/GW230707_124047/run_0",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW230707_124047",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/cogwheel/GW230707_124047/CartesianIntrinsicIASPrior/GW230707_124047/run_0",
+   "repo": "o4a-pe-paper",
+   "run": "run_0",
+   "wall_h": 1.595,
+   "n_banks": 2,
+   "n_ext": 3072,
+   "production_S": 0.7542460216515484,
+   "production_range": [
+    0.7514020011944462,
+    0.7581290634499598
+   ],
+   "priority_S": 0.038946756301028645,
+   "priority_range": [
+    0.03266758401602298,
+    0.04692283568732956
+   ],
+   "eligible": true,
+   "rows_per_kept": 2976.0093603,
+   "cog_b05_below_best": 12.465564625923008,
+   "prod_bmin_below_best": 7.657904084296092
+  },
+  {
+   "event": "GW230712_090405",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/dotpe/GW230712_090405/run_2",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW230712_090405",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/cogwheel/GW230712_090405/CartesianIntrinsicIASPrior/GW230712_090405/run_0",
+   "repo": "o4a-pe-paper",
+   "run": "run_2",
+   "wall_h": 2.135,
+   "n_banks": 1,
+   "n_ext": 3072,
+   "production_S": 0.47343792341765956,
+   "production_range": [
+    0.4666929518740281,
+    0.48462878362368583
+   ],
+   "priority_S": 0.09701387850125602,
+   "priority_range": [
+    0.09199290235732235,
+    0.11006957643485142
+   ],
+   "eligible": true,
+   "rows_per_kept": 4053.1548274,
+   "cog_b05_below_best": 20.43937662989293,
+   "prod_bmin_below_best": 13.602670773514859
+  },
+  {
+   "event": "GW230814_061920",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/dotpe/GW230814_061920/run_0",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW230814_061920",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/cogwheel/GW230814_061920/CartesianIntrinsicIASPrior/GW230814_061920/run_0",
+   "repo": "o4a-pe-paper",
+   "run": "run_0",
+   "wall_h": 2.164,
+   "n_banks": 2,
+   "n_ext": 2048,
+   "production_S": 0.471296242389383,
+   "production_range": [
+    0.4671236079090863,
+    0.4761151959844542
+   ],
+   "priority_S": 0.028219197318024598,
+   "priority_range": [
+    0.028604667871732586,
+    0.043328444128122215
+   ],
+   "eligible": true,
+   "rows_per_kept": 4112.9665483,
+   "cog_b05_below_best": 14.585815890939095,
+   "prod_bmin_below_best": 9.805683250261119
+  }
+ ],
+ "pilot_row": {
+  "event": "GW230609_010824",
+  "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/dotpe/GW230609_010824/run_0",
+  "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW230609_010824",
+  "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/cogwheel/GW230609_010824/CartesianIntrinsicIASPrior/GW230609_010824/run_0",
+  "repo": "o4a-pe-paper",
+  "run": "run_0",
+  "wall_h": 4.529,
+  "n_banks": 6,
+  "n_ext": 3072,
+  "production_S": 0.7606629517942957,
+  "production_range": [
+   0.7586065313086385,
+   0.7635365738090586
+  ],
+  "priority_S": 0.07847748469639736,
+  "priority_range": [
+   0.07604597355230303,
+   0.09685955154886104
+  ],
+  "eligible": true
+ },
+ "candidates": [
+  {
+   "event": "GW230528_145129",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/dotpe/GW230528_145129/run_1",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW230528_145129",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/cogwheel/GW230528_145129/CartesianIntrinsicIASPrior/GW230528_145129/run_1",
+   "repo": "o4a-pe-paper",
+   "run": "run_1",
+   "wall_h": 4.559,
+   "n_banks": 4,
+   "n_ext": 2048,
+   "production_S": 0.7198443426479748,
+   "production_range": [
+    0.7153378978815258,
+    0.7232437957746625
+   ],
+   "priority_S": 0.009543183887301796,
+   "priority_range": [
+    0.011279595222782142,
+    0.021788763530647858
+   ],
+   "eligible": true
+  },
+  {
+   "event": "GW230531_141100",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/dotpe/GW230531_141100/run_0",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW230531_141100",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/cogwheel/GW230531_141100/CartesianIntrinsicIASPrior/GW230531_141100/run_0",
+   "repo": "o4a-pe-paper",
+   "run": "run_0",
+   "wall_h": 3.02,
+   "n_banks": 2,
+   "n_ext": 2048,
+   "production_S": 0.8555899623000214,
+   "production_range": [
+    0.8510217376582105,
+    0.8589823429774276
+   ],
+   "priority_S": 0.08104688909613664,
+   "priority_range": [
+    0.07267302135993321,
+    0.0878845544738827
+   ],
+   "eligible": true
+  },
+  {
+   "event": "GW230606_024545",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/dotpe/GW230606_024545/run_0",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW230606_024545",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/cogwheel/GW230606_024545/CartesianIntrinsicIASPrior/GW230606_024545/run_0",
+   "repo": "o4a-pe-paper",
+   "run": "run_0",
+   "wall_h": 6.211,
+   "n_banks": 6,
+   "n_ext": 2048,
+   "production_S": 0.6278174275352587,
+   "production_range": [
+    0.6222201699329346,
+    0.6344305385353558
+   ],
+   "priority_S": 0.12586589360198128,
+   "priority_range": [
+    0.10999019455048475,
+    0.140774819591916
+   ],
+   "eligible": true
+  },
+  {
+   "event": "GW230609_010824",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/dotpe/GW230609_010824/run_0",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW230609_010824",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/cogwheel/GW230609_010824/CartesianIntrinsicIASPrior/GW230609_010824/run_0",
+   "repo": "o4a-pe-paper",
+   "run": "run_0",
+   "wall_h": 4.529,
+   "n_banks": 6,
+   "n_ext": 3072,
+   "production_S": 0.7606629517942957,
+   "production_range": [
+    0.7586065313086385,
+    0.7635365738090586
+   ],
+   "priority_S": 0.07847748469639736,
+   "priority_range": [
+    0.07604597355230303,
+    0.09685955154886104
+   ],
+   "eligible": true
+  },
+  {
+   "event": "GW230615_160825",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/dotpe/GW230615_160825/run_0",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW230615_160825",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/cogwheel/GW230615_160825/CartesianIntrinsicIASPrior/GW230615_160825/run_0",
+   "repo": "o4a-pe-paper",
+   "run": "run_0",
+   "wall_h": 5.449,
+   "n_banks": 4,
+   "n_ext": 2048,
+   "production_S": 0.6493066246982282,
+   "production_range": [
+    0.6448144086078899,
+    0.6552153327874877
+   ],
+   "priority_S": 0.05622397888454058,
+   "priority_range": [
+    0.050503689068478685,
+    0.06839186195639889
+   ],
+   "eligible": true
+  },
+  {
+   "event": "GW230702_162025",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/dotpe/GW230702_162025/run_0",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW230702_162025",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/cogwheel/GW230702_162025/CartesianIntrinsicIASPrior/GW230702_162025/run_0",
+   "repo": "o4a-pe-paper",
+   "run": "run_0",
+   "wall_h": 4.359,
+   "n_banks": 6,
+   "n_ext": 4096,
+   "production_S": 0.8628112331173076,
+   "production_range": [
+    0.8604934185764622,
+    0.8662796517081116
+   ],
+   "priority_S": 0.05195573027259851,
+   "priority_range": [
+    0.042532711356937536,
+    0.06326097563631951
+   ],
+   "eligible": true
+  },
+  {
+   "event": "GW230702_185453",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/dotpe/GW230702_185453/run_0",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW230702_185453",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/cogwheel/GW230702_185453/CartesianIntrinsicIASPrior/GW230702_185453/run_0",
+   "repo": "o4a-pe-paper",
+   "run": "run_0",
+   "wall_h": 2.762,
+   "n_banks": 6,
+   "n_ext": 2048,
+   "production_S": 0.627475919373539,
+   "production_range": [
+    0.6241387785511447,
+    0.631632697092367
+   ],
+   "priority_S": 0.06135961173816052,
+   "priority_range": [
+    0.05924838016668525,
+    0.0716594545823226
+   ],
+   "eligible": true
+  },
+  {
+   "event": "GW230704_212616",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/dotpe/GW230704_212616/run_0",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW230704_212616",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/cogwheel/GW230704_212616/CartesianIntrinsicIASPrior/GW230704_212616/run_0",
+   "repo": "o4a-pe-paper",
+   "run": "run_0",
+   "wall_h": 2.704,
+   "n_banks": 2,
+   "n_ext": 2048,
+   "production_S": 0.5644275996413083,
+   "production_range": [
+    0.5601543855777436,
+    0.5677339152483889
+   ],
+   "priority_S": 0.011974182597233329,
+   "priority_range": [
+    0.011507579040800318,
+    0.02421756712958329
+   ],
+   "eligible": true
+  },
+  {
+   "event": "GW230707_124047",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/dotpe/GW230707_124047/run_0",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW230707_124047",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/cogwheel/GW230707_124047/CartesianIntrinsicIASPrior/GW230707_124047/run_0",
+   "repo": "o4a-pe-paper",
+   "run": "run_0",
+   "wall_h": 1.595,
+   "n_banks": 2,
+   "n_ext": 3072,
+   "production_S": 0.7542460216515484,
+   "production_range": [
+    0.7514020011944462,
+    0.7581290634499598
+   ],
+   "priority_S": 0.038946756301028645,
+   "priority_range": [
+    0.03266758401602298,
+    0.04692283568732956
+   ],
+   "eligible": true,
+   "rows_per_kept": 2976.0093603,
+   "cog_b05_below_best": 12.465564625923008,
+   "prod_bmin_below_best": 7.657904084296092
+  },
+  {
+   "event": "GW230708_053705",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/dotpe/GW230708_053705/run_0",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW230708_053705",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/cogwheel/GW230708_053705/CartesianIntrinsicIASPrior/GW230708_053705/run_0",
+   "repo": "o4a-pe-paper",
+   "run": "run_0",
+   "wall_h": 8.998,
+   "n_banks": 4,
+   "n_ext": 6144,
+   "production_S": 0.8357582780020983,
+   "production_range": [
+    0.8309491273446897,
+    0.8404161236350539
+   ],
+   "priority_S": 0.04778708299401537,
+   "priority_range": [
+    0.042534058308935564,
+    0.06096413602635407
+   ],
+   "eligible": true
+  },
+  {
+   "event": "GW230708_071859",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/dotpe/GW230708_071859/run_0",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW230708_071859",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/cogwheel/GW230708_071859/CartesianIntrinsicIASPrior/GW230708_071859/run_0",
+   "repo": "o4a-pe-paper",
+   "run": "run_0",
+   "wall_h": 6.573,
+   "n_banks": 4,
+   "n_ext": 3072,
+   "production_S": 0.9336316805857187,
+   "production_range": [
+    0.9282362155107957,
+    0.9398154691310211
+   ],
+   "priority_S": 0.03656558594303547,
+   "priority_range": [
+    0.02243594025617572,
+    0.04893727440199812
+   ],
+   "eligible": true
+  },
+  {
+   "event": "GW230709_063445",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/dotpe/GW230709_063445/run_0",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW230709_063445",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/cogwheel/GW230709_063445/CartesianIntrinsicIASPrior/GW230709_063445/run_0",
+   "repo": "o4a-pe-paper",
+   "run": "run_0",
+   "wall_h": 7.251,
+   "n_banks": 4,
+   "n_ext": 3072,
+   "production_S": 1.0075453128994662,
+   "production_range": [
+    1.0021364976927614,
+    1.0123774418847744
+   ],
+   "priority_S": 0.12519123557549036,
+   "priority_range": [
+    0.11482503555694837,
+    0.13778660951033772
+   ],
+   "eligible": true
+  },
+  {
+   "event": "GW230712_090405",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/dotpe/GW230712_090405/run_2",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW230712_090405",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/cogwheel/GW230712_090405/CartesianIntrinsicIASPrior/GW230712_090405/run_0",
+   "repo": "o4a-pe-paper",
+   "run": "run_2",
+   "wall_h": 2.135,
+   "n_banks": 1,
+   "n_ext": 3072,
+   "production_S": 0.47343792341765956,
+   "production_range": [
+    0.4666929518740281,
+    0.48462878362368583
+   ],
+   "priority_S": 0.09701387850125602,
+   "priority_range": [
+    0.09199290235732235,
+    0.11006957643485142
+   ],
+   "eligible": true,
+   "rows_per_kept": 4053.1548274,
+   "cog_b05_below_best": 20.43937662989293,
+   "prod_bmin_below_best": 13.602670773514859
+  },
+  {
+   "event": "GW230721_222634",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/dotpe/GW230721_222634/run_0",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW230721_222634",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/cogwheel/GW230721_222634/CartesianIntrinsicIASPrior/GW230721_222634/run_0",
+   "repo": "o4a-pe-paper",
+   "run": "run_0",
+   "wall_h": 2.408,
+   "n_banks": 2,
+   "n_ext": 2048,
+   "production_S": 0.7290087904273247,
+   "production_range": [
+    0.725691526246117,
+    0.7317928237632809
+   ],
+   "priority_S": 0.033999905176970255,
+   "priority_range": [
+    0.024536468559971547,
+    0.04868219048390562
+   ],
+   "eligible": true
+  },
+  {
+   "event": "GW230805_034249",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/dotpe/GW230805_034249/run_0",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW230805_034249",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/cogwheel/GW230805_034249/CartesianIntrinsicIASPrior/GW230805_034249/run_0",
+   "repo": "o4a-pe-paper",
+   "run": "run_0",
+   "wall_h": 3.477,
+   "n_banks": 4,
+   "n_ext": 2048,
+   "production_S": 0.5974831827423838,
+   "production_range": [
+    0.5938992893823737,
+    0.601976189632723
+   ],
+   "priority_S": 0.03828410485501007,
+   "priority_range": [
+    0.02715336454335418,
+    0.05007365798348759
+   ],
+   "eligible": true
+  },
+  {
+   "event": "GW230814_061920",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/dotpe/GW230814_061920/run_0",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW230814_061920",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/cogwheel/GW230814_061920/CartesianIntrinsicIASPrior/GW230814_061920/run_0",
+   "repo": "o4a-pe-paper",
+   "run": "run_0",
+   "wall_h": 2.164,
+   "n_banks": 2,
+   "n_ext": 2048,
+   "production_S": 0.471296242389383,
+   "production_range": [
+    0.4671236079090863,
+    0.4761151959844542
+   ],
+   "priority_S": 0.028219197318024598,
+   "priority_range": [
+    0.028604667871732586,
+    0.043328444128122215
+   ],
+   "eligible": true,
+   "rows_per_kept": 4112.9665483,
+   "cog_b05_below_best": 14.585815890939095,
+   "prod_bmin_below_best": 9.805683250261119
+  },
+  {
+   "event": "GW230817_212349",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/dotpe/GW230817_212349/run_0",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW230817_212349",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/cogwheel/GW230817_212349/CartesianIntrinsicIASPrior/GW230817_212349/run_0",
+   "repo": "o4a-pe-paper",
+   "run": "run_0",
+   "wall_h": 9.982,
+   "n_banks": 6,
+   "n_ext": 2048,
+   "production_S": 1.0727687933316625,
+   "production_range": [
+    1.0677054644619037,
+    1.0805359090424742
+   ],
+   "priority_S": 0.054828053451320725,
+   "priority_range": [
+    0.05195486147257505,
+    0.06917496238257906
+   ],
+   "eligible": true
+  },
+  {
+   "event": "GW230902_150325",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/dotpe/GW230902_150325/run_2",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p2_cross_code/GW230902_150325",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/cogwheel/GW230902_150325/CartesianIntrinsicIASPrior/GW230902_150325/run_1",
+   "repo": "o4a-pe-paper",
+   "run": "run_2",
+   "wall_h": 4.585,
+   "n_banks": 6,
+   "n_ext": 2048,
+   "production_S": 1.0473400204951797,
+   "production_range": [
+    1.0418346009241644,
+    1.0536725298886862
+   ],
+   "priority_S": 0.07962538195948668,
+   "priority_range": [
+    0.0682543592172006,
+    0.09162736433419474
+   ],
+   "eligible": true
+  },
+  {
+   "event": "GW230902_224555",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/dotpe/GW230902_224555/run_1",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW230902_224555",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/cogwheel/GW230902_224555/CartesianIntrinsicIASPrior/GW230902_224555/run_0",
+   "repo": "o4a-pe-paper",
+   "run": "run_1",
+   "wall_h": 13.262,
+   "n_banks": 2,
+   "n_ext": 6144,
+   "production_S": 0.9554203612601959,
+   "production_range": [
+    0.9524811181391915,
+    0.9576602067105703
+   ],
+   "priority_S": 0.016080869611702103,
+   "priority_range": [
+    0.014882975544022944,
+    0.0247333256660399
+   ],
+   "eligible": true
+  },
+  {
+   "event": "GW230911_195324",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/dotpe/GW230911_195324/run_0",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW230911_195324",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/cogwheel/GW230911_195324/CartesianIntrinsicIASPrior/GW230911_195324/run_0",
+   "repo": "o4a-pe-paper",
+   "run": "run_0",
+   "wall_h": 0.926,
+   "n_banks": 2,
+   "n_ext": 2048,
+   "production_S": 0.6423461050515664,
+   "production_range": [
+    0.6376582998333249,
+    0.6447030199654369
+   ],
+   "priority_S": 0.029792868653118008,
+   "priority_range": [
+    0.021521715680588614,
+    0.039502142769105845
+   ],
+   "eligible": true,
+   "rows_per_kept": 2087.5968823,
+   "cog_b05_below_best": 11.776881224705384,
+   "prod_bmin_below_best": 6.874198375371975
+  },
+  {
+   "event": "GW230925_143957",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/dotpe/GW230925_143957/run_0",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW230925_143957",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/cogwheel/GW230925_143957/CartesianIntrinsicIASPrior/GW230925_143957/run_0",
+   "repo": "o4a-pe-paper",
+   "run": "run_0",
+   "wall_h": 7.748,
+   "n_banks": 6,
+   "n_ext": 2048,
+   "production_S": 0.850997911519967,
+   "production_range": [
+    0.8480292988191882,
+    0.8549520731518149
+   ],
+   "priority_S": 0.04135794126801592,
+   "priority_range": [
+    0.037730807991586277,
+    0.053054239195548566
+   ],
+   "eligible": true
+  },
+  {
+   "event": "GW231001_140220",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/dotpe/GW231001_140220/run_0",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW231001_140220",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/cogwheel/GW231001_140220/CartesianIntrinsicIASPrior/GW231001_140220/run_0",
+   "repo": "o4a-pe-paper",
+   "run": "run_0",
+   "wall_h": 2.723,
+   "n_banks": 2,
+   "n_ext": 4096,
+   "production_S": 0.8239035399743305,
+   "production_range": [
+    0.8202903611601988,
+    0.827245010847358
+   ],
+   "priority_S": 0.05120092891012619,
+   "priority_range": [
+    0.04832086795240794,
+    0.06268983858448719
+   ],
+   "eligible": true
+  },
+  {
+   "event": "GW231004_232346",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/dotpe/GW231004_232346/run_0",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW231004_232346",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/cogwheel/GW231004_232346/CartesianIntrinsicIASPrior/GW231004_232346/run_0",
+   "repo": "o4a-pe-paper",
+   "run": "run_0",
+   "wall_h": 8.665,
+   "n_banks": 4,
+   "n_ext": 6144,
+   "production_S": 0.9425196048436232,
+   "production_range": [
+    0.9395593043078841,
+    0.9447383683137458
+   ],
+   "priority_S": 0.02745972618455767,
+   "priority_range": [
+    0.018059299755486112,
+    0.04168452574927147
+   ],
+   "eligible": true
+  },
+  {
+   "event": "GW231005_144455",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/dotpe/GW231005_144455/run_0",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW231005_144455",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/cogwheel/GW231005_144455/CartesianIntrinsicIASPrior/GW231005_144455/run_0",
+   "repo": "o4a-pe-paper",
+   "run": "run_0",
+   "wall_h": 4.756,
+   "n_banks": 4,
+   "n_ext": 2048,
+   "production_S": 0.8438889949489461,
+   "production_range": [
+    0.8408288141141281,
+    0.848834429690088
+   ],
+   "priority_S": 0.028777236253095372,
+   "priority_range": [
+    0.026697752474180807,
+    0.03623205365824164
+   ],
+   "eligible": true
+  },
+  {
+   "event": "GW231008_142521",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/dotpe/GW231008_142521/run_0",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW231008_142521",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/cogwheel/GW231008_142521/CartesianIntrinsicIASPrior/GW231008_142521/run_0",
+   "repo": "o4a-pe-paper",
+   "run": "run_0",
+   "wall_h": 4.051,
+   "n_banks": 4,
+   "n_ext": 2048,
+   "production_S": 0.6696581105200544,
+   "production_range": [
+    0.6668313825648707,
+    0.6742353946022346
+   ],
+   "priority_S": 0.1276022450124521,
+   "priority_range": [
+    0.11491897711600949,
+    0.14023699303248238
+   ],
+   "eligible": true
+  },
+  {
+   "event": "GW231102_052214",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/dotpe/GW231102_052214/run_0",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW231102_052214",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/cogwheel/GW231102_052214/CartesianIntrinsicIASPrior/GW231102_052214/run_0",
+   "repo": "o4a-pe-paper",
+   "run": "run_0",
+   "wall_h": 10.232,
+   "n_banks": 6,
+   "n_ext": 2048,
+   "production_S": 0.7218052196300839,
+   "production_range": [
+    0.7190608883578233,
+    0.7239512995347029
+   ],
+   "priority_S": 0.04839763155311671,
+   "priority_range": [
+    0.042104885542938834,
+    0.0580575988321853
+   ],
+   "eligible": true
+  },
+  {
+   "event": "GW231113_062050",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/dotpe/GW231113_062050/run_1",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW231113_062050",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/cogwheel/GW231113_062050/CartesianIntrinsicIASPrior/GW231113_062050/run_1",
+   "repo": "o4a-pe-paper",
+   "run": "run_1",
+   "wall_h": 3.551,
+   "n_banks": 2,
+   "n_ext": 2048,
+   "production_S": 0.7085187304108475,
+   "production_range": [
+    0.7047591585958598,
+    0.7109407563470825
+   ],
+   "priority_S": 0.02948045306020414,
+   "priority_range": [
+    0.022089496983596326,
+    0.037159915115134064
+   ],
+   "eligible": true
+  },
+  {
+   "event": "GW231113_112825",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/dotpe/GW231113_112825/run_1",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW231113_112825",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/cogwheel/GW231113_112825/CartesianIntrinsicIASPrior/GW231113_112825/run_1",
+   "repo": "o4a-pe-paper",
+   "run": "run_1",
+   "wall_h": 1.613,
+   "n_banks": 1,
+   "n_ext": 2048,
+   "production_S": 0.7584606726904352,
+   "production_range": [
+    0.7554767244593324,
+    0.7632531436052886
+   ],
+   "priority_S": 0.31275840210959477,
+   "priority_range": [
+    0.2973354245491725,
+    0.3287368584838457
+   ],
+   "eligible": false
+  },
+  {
+   "event": "GW231119_075248",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/dotpe/GW231119_075248/run_0",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW231119_075248",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/cogwheel/GW231119_075248/CartesianIntrinsicIASPrior/GW231119_075248/run_0",
+   "repo": "o4a-pe-paper",
+   "run": "run_0",
+   "wall_h": 4.858,
+   "n_banks": 4,
+   "n_ext": 2048,
+   "production_S": 0.8887007267705196,
+   "production_range": [
+    0.8850965458819429,
+    0.8930084269476208
+   ],
+   "priority_S": 0.021940067717207624,
+   "priority_range": [
+    0.014141364959831733,
+    0.031802553221337744
+   ],
+   "eligible": true
+  },
+  {
+   "event": "GW231127_165300",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/dotpe/GW231127_165300/run_0",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW231127_165300",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/cogwheel/GW231127_165300/CartesianIntrinsicIASPrior/GW231127_165300/run_0",
+   "repo": "o4a-pe-paper",
+   "run": "run_0",
+   "wall_h": 4.319,
+   "n_banks": 4,
+   "n_ext": 2048,
+   "production_S": 0.917915276165949,
+   "production_range": [
+    0.9148020925087215,
+    0.9224378066946973
+   ],
+   "priority_S": 0.03199725142165316,
+   "priority_range": [
+    0.02882535589301063,
+    0.03763689146752851
+   ],
+   "eligible": true
+  },
+  {
+   "event": "GW231129_081745",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/dotpe/GW231129_081745/run_1",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW231129_081745",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/cogwheel/GW231129_081745/CartesianIntrinsicIASPrior/GW231129_081745/run_0",
+   "repo": "o4a-pe-paper",
+   "run": "run_1",
+   "wall_h": 7.566,
+   "n_banks": 4,
+   "n_ext": 8192,
+   "production_S": 0.7611048157250581,
+   "production_range": [
+    0.7575269860890199,
+    0.7659206640293141
+   ],
+   "priority_S": 0.03711260513612067,
+   "priority_range": [
+    0.030467948392089283,
+    0.048290231862232046
+   ],
+   "eligible": true
+  },
+  {
+   "event": "GW231220_173406",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/dotpe/GW231220_173406/run_0",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW231220_173406",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/cogwheel/GW231220_173406/CartesianIntrinsicIASPrior/GW231220_173406/run_0",
+   "repo": "o4a-pe-paper",
+   "run": "run_0",
+   "wall_h": 4.913,
+   "n_banks": 4,
+   "n_ext": 3072,
+   "production_S": 0.9092869964206495,
+   "production_range": [
+    0.9012945224182557,
+    0.915071048846937
+   ],
+   "priority_S": 0.01110463740917279,
+   "priority_range": [
+    0.012421428860464663,
+    0.021984485972635418
+   ],
+   "eligible": true
+  },
+  {
+   "event": "GW231221_135041",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/dotpe/GW231221_135041/run_3",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW231221_135041",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/cogwheel/GW231221_135041/CartesianIntrinsicIASPrior/GW231221_135041/run_0",
+   "repo": "o4a-pe-paper",
+   "run": "run_3",
+   "wall_h": 10.683,
+   "n_banks": 4,
+   "n_ext": 8192,
+   "production_S": 1.02033716109465,
+   "production_range": [
+    1.0143059090366677,
+    1.0232531932885567
+   ],
+   "priority_S": 0.15156878463990725,
+   "priority_range": [
+    0.14003687601290604,
+    0.158992108521722
+   ],
+   "eligible": true
+  },
+  {
+   "event": "GW231223_032836",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/dotpe/GW231223_032836/run_0",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW231223_032836",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/cogwheel/GW231223_032836/CartesianIntrinsicIASPrior/GW231223_032836/run_0",
+   "repo": "o4a-pe-paper",
+   "run": "run_0",
+   "wall_h": 4.637,
+   "n_banks": 4,
+   "n_ext": 2048,
+   "production_S": 0.826493798665841,
+   "production_range": [
+    0.8222756205918422,
+    0.8299609593391926
+   ],
+   "priority_S": 0.03238577881571576,
+   "priority_range": [
+    0.03213419281946221,
+    0.04260434376826042
+   ],
+   "eligible": true
+  },
+  {
+   "event": "GW231230_170116",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/dotpe/GW231230_170116/run_1",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW231230_170116",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/cogwheel/GW231230_170116/CartesianIntrinsicIASPrior/GW231230_170116/run_0",
+   "repo": "o4a-pe-paper",
+   "run": "run_1",
+   "wall_h": 13.356,
+   "n_banks": 4,
+   "n_ext": 8192,
+   "production_S": 1.023650992594898,
+   "production_range": [
+    1.0211091490985074,
+    1.0257790223840515
+   ],
+   "priority_S": 0.03920075690610535,
+   "priority_range": [
+    0.03817400122171908,
+    0.046661680865662976
+   ],
+   "eligible": true
+  },
+  {
+   "event": "GW231231_120147",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/dotpe/GW231231_120147/run_0",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW231231_120147",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4a-pe-paper/artifacts/pe/cogwheel/GW231231_120147/CartesianIntrinsicIASPrior/GW231231_120147/run_0",
+   "repo": "o4a-pe-paper",
+   "run": "run_0",
+   "wall_h": 4.449,
+   "n_banks": 6,
+   "n_ext": 2048,
+   "production_S": 0.6096392821502714,
+   "production_range": [
+    0.6070200371984534,
+    0.6137104448408923
+   ],
+   "priority_S": 0.025544848872393344,
+   "priority_range": [
+    0.02481713850008227,
+    0.04140697007477174
+   ],
+   "eligible": true
+  },
+  {
+   "event": "GW240407_040938",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/pe/dotpe/GW240407_040938/run_3",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW240407_040938",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/pe/cogwheel/GW240407_040938/CartesianIntrinsicIASPrior/GW240407_040938/run_1",
+   "repo": "o4b-pe-paper",
+   "run": "run_3",
+   "wall_h": 11.564,
+   "n_banks": 6,
+   "n_ext": 11264,
+   "production_S": 0.8482222186977623,
+   "production_range": [
+    0.8432816057033238,
+    0.8542045928488103
+   ],
+   "priority_S": 0.04708328370018704,
+   "priority_range": [
+    0.0392366223868639,
+    0.055002931954093885
+   ],
+   "eligible": true
+  },
+  {
+   "event": "GW240407_214946",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/pe/dotpe/GW240407_214946/run_4",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW240407_214946",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/pe/cogwheel/GW240407_214946/CartesianIntrinsicIASPrior/GW240407_214946/run_0",
+   "repo": "o4b-pe-paper",
+   "run": "run_4",
+   "wall_h": 8.566,
+   "n_banks": 3,
+   "n_ext": 8192,
+   "production_S": 0.9974552665156317,
+   "production_range": [
+    0.9945332540198125,
+    1.0013594314428365
+   ],
+   "priority_S": 0.021983281452324827,
+   "priority_range": [
+    0.02230361078905244,
+    0.035496259809946015
+   ],
+   "eligible": true
+  },
+  {
+   "event": "GW240411_074140",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/pe/dotpe/GW240411_074140/run_0",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW240411_074140",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/pe/cogwheel/GW240411_074140/CartesianIntrinsicIASPrior/GW240411_074140/run_1",
+   "repo": "o4b-pe-paper",
+   "run": "run_0",
+   "wall_h": 4.636,
+   "n_banks": 6,
+   "n_ext": 2048,
+   "production_S": 1.0353668099321165,
+   "production_range": [
+    1.0293075163659222,
+    1.039790105440168
+   ],
+   "priority_S": 0.168910375468579,
+   "priority_range": [
+    0.15998515661641144,
+    0.18056638987533916
+   ],
+   "eligible": false
+  },
+  {
+   "event": "GW240501_033534",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/pe/dotpe/GW240501_033534/run_0",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW240501_033534",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/pe/cogwheel/GW240501_033534/CartesianIntrinsicIASPrior/GW240501_033534/run_1",
+   "repo": "o4b-pe-paper",
+   "run": "run_0",
+   "wall_h": 3.858,
+   "n_banks": 6,
+   "n_ext": 2048,
+   "production_S": 0.7038475556743297,
+   "production_range": [
+    0.6994748713929542,
+    0.7083908466612501
+   ],
+   "priority_S": 0.0798685675763053,
+   "priority_range": [
+    0.07557958357490203,
+    0.09025175870663146
+   ],
+   "eligible": true
+  },
+  {
+   "event": "GW240525_031210",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/pe/dotpe/GW240525_031210/run_1",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW240525_031210",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/pe/cogwheel/GW240525_031210/CartesianIntrinsicIASPrior/GW240525_031210/run_1",
+   "repo": "o4b-pe-paper",
+   "run": "run_1",
+   "wall_h": 8.358,
+   "n_banks": 6,
+   "n_ext": 8192,
+   "production_S": 0.7645728349050875,
+   "production_range": [
+    0.7618095452398338,
+    0.7669971367339917
+   ],
+   "priority_S": 0.09209170606387285,
+   "priority_range": [
+    0.08626252663318625,
+    0.09969954749167817
+   ],
+   "eligible": true
+  },
+  {
+   "event": "GW240527_150907",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/pe/dotpe/GW240527_150907/run_0",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW240527_150907",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/pe/cogwheel/GW240527_150907/CartesianIntrinsicIASPrior/GW240527_150907/run_1",
+   "repo": "o4b-pe-paper",
+   "run": "run_0",
+   "wall_h": 6.267,
+   "n_banks": 6,
+   "n_ext": 2048,
+   "production_S": 0.6398719682529125,
+   "production_range": [
+    0.6347457656178838,
+    0.6437069870669296
+   ],
+   "priority_S": 0.041144342153647435,
+   "priority_range": [
+    0.03703888692937164,
+    0.05228817899700847
+   ],
+   "eligible": true
+  },
+  {
+   "event": "GW240531_075248",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/pe/dotpe/GW240531_075248/run_0",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW240531_075248",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/pe/cogwheel/GW240531_075248/CartesianIntrinsicIASPrior/GW240531_075248/run_0",
+   "repo": "o4b-pe-paper",
+   "run": "run_0",
+   "wall_h": 4.253,
+   "n_banks": 6,
+   "n_ext": 2048,
+   "production_S": 0.698322929586195,
+   "production_range": [
+    0.6939018451724999,
+    0.7035533295689844
+   ],
+   "priority_S": 0.024313776056330123,
+   "priority_range": [
+    0.02405591065475206,
+    0.03471899672891292
+   ],
+   "eligible": true
+  },
+  {
+   "event": "GW240611_214835",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/pe/dotpe/GW240611_214835/run_0",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW240611_214835",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/pe/cogwheel/GW240611_214835/CartesianIntrinsicIASPrior/GW240611_214835/run_1",
+   "repo": "o4b-pe-paper",
+   "run": "run_0",
+   "wall_h": 2.26,
+   "n_banks": 3,
+   "n_ext": 2048,
+   "production_S": 0.6069182351312483,
+   "production_range": [
+    0.6018945565589482,
+    0.6110493277990844
+   ],
+   "priority_S": 0.07577892489000224,
+   "priority_range": [
+    0.06363336074882785,
+    0.09236634394018987
+   ],
+   "eligible": true
+  },
+  {
+   "event": "GW240613_011503",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/pe/dotpe/GW240613_011503/run_0",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW240613_011503",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/pe/cogwheel/GW240613_011503/CartesianIntrinsicIASPrior/GW240613_011503/run_1",
+   "repo": "o4b-pe-paper",
+   "run": "run_0",
+   "wall_h": 4.797,
+   "n_banks": 6,
+   "n_ext": 2048,
+   "production_S": 0.8237017770573395,
+   "production_range": [
+    0.821014875073835,
+    0.8263587365355107
+   ],
+   "priority_S": 0.19988378362369771,
+   "priority_range": [
+    0.19301376993916686,
+    0.20745610581199328
+   ],
+   "eligible": false
+  },
+  {
+   "event": "GW240619_044535",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/pe/dotpe/GW240619_044535/run_1",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW240619_044535",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/pe/cogwheel/GW240619_044535/CartesianIntrinsicIASPrior/GW240619_044535/run_1",
+   "repo": "o4b-pe-paper",
+   "run": "run_1",
+   "wall_h": 8.543,
+   "n_banks": 6,
+   "n_ext": 8192,
+   "production_S": 0.867246879785686,
+   "production_range": [
+    0.8621919827534417,
+    0.8713013885460369
+   ],
+   "priority_S": 0.06465015959714873,
+   "priority_range": [
+    0.054884086485802126,
+    0.0746744119260462
+   ],
+   "eligible": true
+  },
+  {
+   "event": "GW240621_103457",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/pe/dotpe/GW240621_103457/run_1",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW240621_103457",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/pe/cogwheel/GW240621_103457/CartesianIntrinsicIASPrior/GW240621_103457/run_1",
+   "repo": "o4b-pe-paper",
+   "run": "run_1",
+   "wall_h": 5.254,
+   "n_banks": 3,
+   "n_ext": 7168,
+   "production_S": 0.950408272401257,
+   "production_range": [
+    0.946234098076522,
+    0.9547729158577618
+   ],
+   "priority_S": 0.030510072498755005,
+   "priority_range": [
+    0.02343317276177988,
+    0.041709771024801064
+   ],
+   "eligible": true
+  },
+  {
+   "event": "GW240621_214041",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/pe/dotpe/GW240621_214041/run_1",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW240621_214041",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/pe/cogwheel/GW240621_214041/CartesianIntrinsicIASPrior/GW240621_214041/run_1",
+   "repo": "o4b-pe-paper",
+   "run": "run_1",
+   "wall_h": 9.675,
+   "n_banks": 3,
+   "n_ext": 10240,
+   "production_S": 0.8958010759449853,
+   "production_range": [
+    0.8923053076240788,
+    0.8998637616540714
+   ],
+   "priority_S": 0.018916423236356915,
+   "priority_range": [
+    0.01539790882336214,
+    0.02937061982167865
+   ],
+   "eligible": true
+  },
+  {
+   "event": "GW240806_043539",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/pe/dotpe/GW240806_043539/run_2",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW240806_043539",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/pe/cogwheel/GW240806_043539/CartesianIntrinsicIASPrior/GW240806_043539/run_1",
+   "repo": "o4b-pe-paper",
+   "run": "run_2",
+   "wall_h": 9.452,
+   "n_banks": 3,
+   "n_ext": 13312,
+   "production_S": 0.9563380687665062,
+   "production_range": [
+    0.9528302915164438,
+    0.9599433669600613
+   ],
+   "priority_S": 0.06790675199652214,
+   "priority_range": [
+    0.05175262120703503,
+    0.08214036547219235
+   ],
+   "eligible": true
+  },
+  {
+   "event": "GW240824_205609",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/pe/dotpe/GW240824_205609/run_2",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW240824_205609",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/pe/cogwheel/GW240824_205609/CartesianIntrinsicIASPrior/GW240824_205609/run_1",
+   "repo": "o4b-pe-paper",
+   "run": "run_2",
+   "wall_h": 14.026,
+   "n_banks": 6,
+   "n_ext": 14336,
+   "production_S": 0.9246466028127582,
+   "production_range": [
+    0.9205023282631215,
+    0.9280089730647538
+   ],
+   "priority_S": 0.019304636041069915,
+   "priority_range": [
+    0.01992288152662235,
+    0.03198521164725267
+   ],
+   "eligible": true
+  },
+  {
+   "event": "GW240907_153833",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/pe/dotpe/GW240907_153833/run_1",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW240907_153833",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/pe/cogwheel/GW240907_153833/CartesianIntrinsicIASPrior/GW240907_153833/run_1",
+   "repo": "o4b-pe-paper",
+   "run": "run_1",
+   "wall_h": 3.083,
+   "n_banks": 3,
+   "n_ext": 10240,
+   "production_S": 0.787972646266111,
+   "production_range": [
+    0.7848873340401407,
+    0.7913706103625474
+   ],
+   "priority_S": 0.006305715639617043,
+   "priority_range": [
+    0.010303655185866423,
+    0.02170193988048567
+   ],
+   "eligible": true
+  },
+  {
+   "event": "GW240908_125134",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/pe/dotpe/GW240908_125134/run_0",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW240908_125134",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/pe/cogwheel/GW240908_125134/CartesianIntrinsicIASPrior/GW240908_125134/run_0",
+   "repo": "o4b-pe-paper",
+   "run": "run_0",
+   "wall_h": 6.348,
+   "n_banks": 3,
+   "n_ext": 7168,
+   "production_S": 0.851630473517694,
+   "production_range": [
+    0.8482667547870926,
+    0.8557758845835224
+   ],
+   "priority_S": 0.024407124239490745,
+   "priority_range": [
+    0.02550888366148319,
+    0.03892380721855855
+   ],
+   "eligible": true
+  },
+  {
+   "event": "GW240908_174149",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/pe/dotpe/GW240908_174149/run_0",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW240908_174149",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/pe/cogwheel/GW240908_174149/CartesianIntrinsicIASPrior/GW240908_174149/run_2",
+   "repo": "o4b-pe-paper",
+   "run": "run_0",
+   "wall_h": 4.577,
+   "n_banks": 6,
+   "n_ext": 16384,
+   "production_S": 0.9220508777008519,
+   "production_range": [
+    0.9212011443214523,
+    0.9237127679770579
+   ],
+   "priority_S": 0.9105892839321983,
+   "priority_range": [
+    0.9095685540263381,
+    0.9122363462440332
+   ],
+   "eligible": false
+  },
+  {
+   "event": "GW240919_215453",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/pe/dotpe/GW240919_215453/run_2",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW240919_215453",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/pe/cogwheel/GW240919_215453/CartesianIntrinsicIASPrior/GW240919_215453/run_2",
+   "repo": "o4b-pe-paper",
+   "run": "run_2",
+   "wall_h": 13.983,
+   "n_banks": 6,
+   "n_ext": 10240,
+   "production_S": 0.8380217124942612,
+   "production_range": [
+    0.8322792502625418,
+    0.8417386375496795
+   ],
+   "priority_S": 0.11862921036042118,
+   "priority_range": [
+    0.11216098892318978,
+    0.124673206526389
+   ],
+   "eligible": true
+  },
+  {
+   "event": "GW240925_000956",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/pe/dotpe/GW240925_000956/run_0",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW240925_000956",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/pe/cogwheel/GW240925_000956/CartesianIntrinsicIASPrior/GW240925_000956/run_1",
+   "repo": "o4b-pe-paper",
+   "run": "run_0",
+   "wall_h": 7.363,
+   "n_banks": 6,
+   "n_ext": 2048,
+   "production_S": 0.8153890263927897,
+   "production_range": [
+    0.8117778926807979,
+    0.8188331505944054
+   ],
+   "priority_S": 0.05046494308252726,
+   "priority_range": [
+    0.04376081083111256,
+    0.05458179143530161
+   ],
+   "eligible": true
+  },
+  {
+   "event": "GW241009_022835",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/pe/dotpe/GW241009_022835/run_3",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW241009_022835",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/pe/cogwheel/GW241009_022835/CartesianIntrinsicIASPrior/GW241009_022835/run_1",
+   "repo": "o4b-pe-paper",
+   "run": "run_3",
+   "wall_h": 11.62,
+   "n_banks": 6,
+   "n_ext": 8192,
+   "production_S": 0.8715676603518188,
+   "production_range": [
+    0.8683575752734127,
+    0.8754854282687992
+   ],
+   "priority_S": 0.020298522139384052,
+   "priority_range": [
+    0.016061778515021902,
+    0.03265196584931428
+   ],
+   "eligible": true
+  },
+  {
+   "event": "GW241101_034726",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/pe/dotpe/GW241101_034726/run_0",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW241101_034726",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/pe/cogwheel/GW241101_034726/CartesianIntrinsicIASPrior/GW241101_034726/run_1",
+   "repo": "o4b-pe-paper",
+   "run": "run_0",
+   "wall_h": 3.382,
+   "n_banks": 3,
+   "n_ext": 2048,
+   "production_S": 0.8220092717434583,
+   "production_range": [
+    0.8188152816717931,
+    0.8247968735291188
+   ],
+   "priority_S": 0.01945425213198966,
+   "priority_range": [
+    0.016022814835017732,
+    0.034327882478609455
+   ],
+   "eligible": true
+  },
+  {
+   "event": "GW241109_005349",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/pe/dotpe/GW241109_005349/run_1",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW241109_005349",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/pe/cogwheel/GW241109_005349/CartesianIntrinsicIASPrior/GW241109_005349/run_1",
+   "repo": "o4b-pe-paper",
+   "run": "run_1",
+   "wall_h": 8.888,
+   "n_banks": 3,
+   "n_ext": 15360,
+   "production_S": 0.9241698181712863,
+   "production_range": [
+    0.9191271955978487,
+    0.9286084811961737
+   ],
+   "priority_S": 0.20954710884039812,
+   "priority_range": [
+    0.20019256047991962,
+    0.2193509480568041
+   ],
+   "eligible": false
+  },
+  {
+   "event": "GW241116_151753",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/pe/dotpe/GW241116_151753/run_0",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW241116_151753",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/pe/cogwheel/GW241116_151753/CartesianIntrinsicIASPrior/GW241116_151753/run_1",
+   "repo": "o4b-pe-paper",
+   "run": "run_0",
+   "wall_h": 3.018,
+   "n_banks": 3,
+   "n_ext": 2048,
+   "production_S": 0.6339398759858034,
+   "production_range": [
+    0.6300496009640026,
+    0.6374679482057792
+   ],
+   "priority_S": 0.02318911915009403,
+   "priority_range": [
+    0.018915077342215106,
+    0.03515496680317289
+   ],
+   "eligible": true
+  },
+  {
+   "event": "GW241201_055758",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/pe/dotpe/GW241201_055758/run_4",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW241201_055758",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/pe/cogwheel/GW241201_055758/CartesianIntrinsicIASPrior/GW241201_055758/run_1",
+   "repo": "o4b-pe-paper",
+   "run": "run_4",
+   "wall_h": 2.978,
+   "n_banks": 3,
+   "n_ext": 2048,
+   "production_S": 0.7149279489955706,
+   "production_range": [
+    0.7119990422020304,
+    0.7198659899975585
+   ],
+   "priority_S": 0.027638908757038113,
+   "priority_range": [
+    0.02165772671931236,
+    0.03944614756013366
+   ],
+   "eligible": true
+  },
+  {
+   "event": "GW241201_142737",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/pe/dotpe/GW241201_142737/run_1",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW241201_142737",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/pe/cogwheel/GW241201_142737/CartesianIntrinsicIASPrior/GW241201_142737/run_1",
+   "repo": "o4b-pe-paper",
+   "run": "run_1",
+   "wall_h": 11.453,
+   "n_banks": 6,
+   "n_ext": 9216,
+   "production_S": 0.7199940191996138,
+   "production_range": [
+    0.7160547862239347,
+    0.7247660695217397
+   ],
+   "priority_S": 0.007656345753831986,
+   "priority_range": [
+    0.010687998521184084,
+    0.021992920770678995
+   ],
+   "eligible": true
+  },
+  {
+   "event": "GW241210_023335",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/pe/dotpe/GW241210_023335/run_1",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW241210_023335",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/pe/cogwheel/GW241210_023335/CartesianIntrinsicIASPrior/GW241210_023335/run_1",
+   "repo": "o4b-pe-paper",
+   "run": "run_1",
+   "wall_h": 16.446,
+   "n_banks": 3,
+   "n_ext": 13312,
+   "production_S": 0.937303353424895,
+   "production_range": [
+    0.9326039609567716,
+    0.941153858171114
+   ],
+   "priority_S": 0.020849130255853575,
+   "priority_range": [
+    0.01992296423774324,
+    0.032750355884544335
+   ],
+   "eligible": true
+  },
+  {
+   "event": "GW241219_222607",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/pe/dotpe/GW241219_222607/run_1",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW241219_222607",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/pe/cogwheel/GW241219_222607/CartesianIntrinsicIASPrior/GW241219_222607/run_2",
+   "repo": "o4b-pe-paper",
+   "run": "run_1",
+   "wall_h": 4.734,
+   "n_banks": 3,
+   "n_ext": 2048,
+   "production_S": 0.925241153565955,
+   "production_range": [
+    0.9223656440469321,
+    0.9277798030210713
+   ],
+   "priority_S": 0.01345719708795757,
+   "priority_range": [
+    0.014176046940063481,
+    0.032865569315642836
+   ],
+   "eligible": true
+  },
+  {
+   "event": "GW241229_155844",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/pe/dotpe/GW241229_155844/run_0",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW241229_155844",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/pe/cogwheel/GW241229_155844/CartesianIntrinsicIASPrior/GW241229_155844/run_1",
+   "repo": "o4b-pe-paper",
+   "run": "run_0",
+   "wall_h": 3.292,
+   "n_banks": 3,
+   "n_ext": 2048,
+   "production_S": 0.9114628482768161,
+   "production_range": [
+    0.9062634301656141,
+    0.9172061616766102
+   ],
+   "priority_S": 0.011955406431304038,
+   "priority_range": [
+    0.01303485365545728,
+    0.022057206201596683
+   ],
+   "eligible": true
+  },
+  {
+   "event": "GW250105_134047",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/pe/dotpe/GW250105_134047/run_2",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW250105_134047",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/pe/cogwheel/GW250105_134047/CartesianIntrinsicIASPrior/GW250105_134047/run_1",
+   "repo": "o4b-pe-paper",
+   "run": "run_2",
+   "wall_h": 14.018,
+   "n_banks": 3,
+   "n_ext": 16384,
+   "production_S": 0.915729508058535,
+   "production_range": [
+    0.912310137177212,
+    0.9199020108978065
+   ],
+   "priority_S": 0.046781540184717495,
+   "priority_range": [
+    0.038432075014702576,
+    0.05939228438669502
+   ],
+   "eligible": true
+  },
+  {
+   "event": "GW250116_051426",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/pe/dotpe/GW250116_051426/run_0",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW250116_051426",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/pe/cogwheel/GW250116_051426/CartesianIntrinsicIASPrior/GW250116_051426/run_1",
+   "repo": "o4b-pe-paper",
+   "run": "run_0",
+   "wall_h": 6.577,
+   "n_banks": 3,
+   "n_ext": 2048,
+   "production_S": 0.9535160916384973,
+   "production_range": [
+    0.9498672647533883,
+    0.959543019958776
+   ],
+   "priority_S": 0.026663926875290293,
+   "priority_range": [
+    0.02183840111808003,
+    0.03992291922620184
+   ],
+   "eligible": true
+  },
+  {
+   "event": "GW250120_042414",
+   "production_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/pe/dotpe/GW250120_042414/run_2",
+   "priority_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/dev/priority_sampling/p3_compromised/GW250120_042414",
+   "cogwheel_run": "/home/projects/barakz/Collaboration-gw/mushkin/dot-pe/o4b-pe-paper/artifacts/pe/cogwheel/GW250120_042414/CartesianIntrinsicIASPrior/GW250120_042414/run_1",
+   "repo": "o4b-pe-paper",
+   "run": "run_2",
+   "wall_h": 17.932,
+   "n_banks": 6,
+   "n_ext": 16384,
+   "production_S": 0.9579373176931364,
+   "production_range": [
+    0.9549079724100554,
+    0.9611089873551617
+   ],
+   "priority_S": 0.1104673907521101,
+   "priority_range": [
+    0.09733699524171002,
+    0.1233247717624146
+   ],
+   "eligible": true
+  }
+ ]
+}
