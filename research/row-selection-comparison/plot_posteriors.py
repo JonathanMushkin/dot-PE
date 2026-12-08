@@ -98,6 +98,7 @@ def main() -> int:
     fig.suptitle(a.event, fontsize=14, y=0.92)
     out = HERE / "figs" / f"posteriors_{a.event}.png"
     fig.savefig(out, dpi=150, bbox_inches="tight")
+    fig.savefig(out.with_suffix(".pdf"), bbox_inches="tight")
     print(out)
     return 0
 
