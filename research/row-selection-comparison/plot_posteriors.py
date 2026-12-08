@@ -28,8 +28,8 @@ import pandas as pd  # noqa: E402
 
 PAR = ("d_L", "b")
 NAMES = {
-    "a": r"$\ln\mathcal{L}$ selection",
-    "b": "$\\ln\\mathcal{L}$ selection\n+ phase marginalization",
+    "a": r"Best-fit $\ln\mathcal{L}$ selection",
+    "b": "Best-fit $\\ln\\mathcal{L}$ selection\n+ phase marginalization",
     "c": "Priority sampling",
     "d": "Priority sampling\n+ phase marginalization",
     "cog": "cogwheel",
