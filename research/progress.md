@@ -91,3 +91,4 @@ last column.
 | 313613 | 2026-12-08 05:12 | short-gpu, any GPU, shared, gmem 8 GB, 4 cores | row-selection-comparison: `tests/gpu/test_row_selection_modes_gpu.py` | 326 s on H100 NVL (lgn15) | — | 5.4 | — | 7 passed |
 | 313615 | 2026-12-08 05:12 | short-gpu, any GPU, shared, gmem 8 GB, 4 cores | row-selection-comparison: `tests/gpu` without the mode-set tests and the new file | 650 s on H100 NVL (lgn15) | — | 10.8 | — | 42 passed |
 | 313617 | 2026-12-08 05:12 | short-gpu, any GPU, shared, gmem 8 GB, 4 cores | row-selection-comparison: `tests/gpu -k other_mode_sets` | 1007 s on A40 (hgn49) | — | 16.8 | — | 2 passed |
+| 378748 | 2026-12-08 19:27 | short-gpu, A40, shared, gmem 32 GB, 8 cores | row-selection-comparison: pilot GW230609_010824, four rules | 5857 s over 21 dispatches (preempted each time) | 22.5 GB | 97.6 | — | rules (a), (b), (c) done (593, 492, 538 s); (d) not done; killed 2026-12-09, (d) taken from P3 |

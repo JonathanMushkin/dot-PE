@@ -128,6 +128,14 @@ def s_figure(results: dict, band: float, path: Path) -> None:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--events", nargs="*", default=list(EVENTS))
+    ap.add_argument(
+        "--d-from-p3",
+        action="store_true",
+        help="take rule (d) from the event's existing P3 run (`priority_run` in "
+        "events.json: same incoherent selection, extrinsic samples and seed as "
+        "production, made before the reference-time fix) instead of a run of "
+        "run_event.py",
+    )
     a = ap.parse_args()
     import matplotlib
 
@@ -141,10 +149,18 @@ def main() -> int:
     results, checks = {}, {}
     for n, ev in enumerate(a.events):
         man = json.loads((OUT / ev / "manifest.json").read_text())
+        p3 = Path(sel[ev]["priority_run"])
+        if a.d_from_p3:
+            man["arms"]["d"] = {
+                "summary": json.loads((p3 / "summary_results.json").read_text()),
+                "wall_s": None,
+                "commit": f"P3 run {p3}",
+                "gpu": "none (CPU)",
+            }
         sets = {"cog": cogwheel_set(Path(sel[ev]["cogwheel_run"]))}
         par0, res = {}, {}
         for k, arm in enumerate(ARMS):
-            rd = OUT / ev / arm
+            rd = p3 if a.d_from_p3 and arm == "d" else OUT / ev / arm
             sets[arm] = dotpe_set(rd)
             par0[arm] = read_json(rd / "Posterior.json").likelihood.par_dic_0
             t = S_with_range(sets[arm], sets["cog"], seed=10 * n + k)
