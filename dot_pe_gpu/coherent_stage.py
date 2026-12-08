@@ -84,6 +84,7 @@ def coherent_setup_in_memory(
     likelihood_linfree
         The ``LinearFree`` likelihood the summary weights come from.
     """
+    from dot_pe import thin_coherent
     from dot_pe.coherent_processing import CoherentLikelihoodProcessor
     from dot_pe.likelihood_calculating import LinearFree
     from dot_pe.utils import waveform_generator_from_config
@@ -116,7 +117,9 @@ def coherent_setup_in_memory(
         "m_arr": np.asarray(m_arr),
         "max_bestfit_lnlike_diff": float(max_bestfit_lnlike_diff),
         "size_limit": int(size_limit),
-        "max_output_per_block": int(max(50_000, 2 * size_limit // max(1, n_blocks))),
+        "max_output_per_block": int(
+            max(thin_coherent.MIN_OUTPUT_PER_BLOCK, 2 * size_limit // max(1, n_blocks))
+        ),
     }
     return setup, lk
 
@@ -303,7 +306,7 @@ def coherent_bank_gpu(
 
     g = CoherentGPU(setup, blocksize_e=blocksize, lookup=lookup)
     use_priority = g.use_priority
-    rank_col = "priority_key" if use_priority else "bestfit_lnlike"
+    rank_col = priority_sampling.rank_col(g.row_selection)
     acc, tau_bank = None, -np.inf
     n_disc_total, n_dist_marg = 0, 0
     lse_terms, lsse_terms = [], []
@@ -342,10 +345,12 @@ def coherent_bank_gpu(
             )
             if len(acc[rank_col]) > 2 * size_limit:
                 acc, dropped = _top_k(cp, acc, acc[rank_col], size_limit)
-                tau_bank = max(tau_bank, dropped)
+                if use_priority:
+                    tau_bank = max(tau_bank, dropped)
         del hc
     acc, dropped = _top_k(cp, acc, acc[rank_col], size_limit)
-    tau_bank = max(tau_bank, dropped)
+    if use_priority:
+        tau_bank = max(tau_bank, dropped)
     t_blocks = time.perf_counter() - t1
 
     combined = pd.DataFrame(
@@ -358,7 +363,7 @@ def coherent_bank_gpu(
             for c, v in acc.items()
         }
     )
-    if use_priority:
+    if priority_sampling.has_weight_cols(g.row_selection):
         combined = priority_sampling.raise_tau(combined, tau_bank)
         combined["ln_priority_weight"] = priority_sampling.ln_priority_weight(
             combined, np.log(n_total)

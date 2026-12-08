@@ -130,8 +130,11 @@ extern "C" __global__ void k_pairmax(
     pmax[p] = mx;
 }
 
-// Pass 2: acceptance, counts, discarded statistics, and (mode 0) row emission above `emit_cut`
-// or (mode 1) phase marginalization and priority key per pair.
+// Pass 2: acceptance, counts, discarded statistics, and
+//   mode 0: row emission above the best-fit cut `emit_cut`;
+//   mode 1: phase marginalization and priority key per pair;
+//   mode 2: per-row priority key (no phase marginalization), row emission above `key_cut`;
+//   mode 3: per-row priority key, its maximum per pair in pair_key (no emission).
 extern "C" __global__ void k_eval(
         const float2* __restrict__ dh, const float2* __restrict__ hh, int n_i, int n_e, int nphi,
         const float2* __restrict__ dp, const float2* __restrict__ hp, const float* __restrict__ bound_i,
@@ -145,6 +148,7 @@ extern "C" __global__ void k_eval(
         float* __restrict__ out_dh, float* __restrict__ out_hh,
         double* __restrict__ pair_lnw, double* __restrict__ pair_key,
         int* __restrict__ pair_nacc, float* __restrict__ pair_disc,
+        double key_cut, double* __restrict__ out_key,
         const float* __restrict__ tx, int ntx, const float* __restrict__ ty, int nty,
         const float* __restrict__ cf, float dmax, float sigmas, float z0) {
     extern __shared__ float2 sm[];
@@ -167,6 +171,9 @@ extern "C" __global__ void k_eval(
     // phase marginalization state (mode 1)
     float wm = (-INF_F), ws = 0.f; double gbest = (-INF_F);
     int obest = -1; float b_lnl = 0.f, b_post = 0.f, b_bf = 0.f, b_dh = 0.f, b_hh = 0.f;
+    // per-row priority (modes 2, 3): its own random stream, independent of the phase draw
+    unsigned long long hrow = splitmix64(hbase ^ 0x5851F42D4C957F2DULL);
+    double kmax = (-INF_F);
 
     for (int o = 0; o < nphi; ++o) {
         float d, h; row_at(q, sdp, shp, o, nphi, d, h);
@@ -175,7 +182,21 @@ extern "C" __global__ void k_eval(
             ++nacc;
             float lnl = lnlike_marg(d, h, tx, ntx, ty, nty, cf, dmax, sigmas, z0);
             float post = lnl + lw;
-            if (mode == 0) {
+            if (mode >= 2) {
+                if (isfinite(post)) {
+                    double u = u01d(splitmix64(hrow ^ ((unsigned long long)e << 9) ^ (unsigned long long)o));
+                    double key = (double)post - ln_n_k - log(u);
+                    if (mode == 3) {
+                        kmax = fmax(kmax, key);
+                    } else if (key >= key_cut) {
+                        int k = atomicAdd(emit_count, 1);
+                        if (k < emit_cap) {
+                            out_i[k] = i; out_e[k] = e; out_o[k] = o; out_lnl[k] = lnl; out_post[k] = post;
+                            out_bf[k] = bf; out_dh[k] = d; out_hh[k] = h; out_key[k] = key;
+                        }
+                    }
+                }
+            } else if (mode == 0) {
                 if (bf >= emit_cut) {
                     int k = atomicAdd(emit_count, 1);
                     if (k < emit_cap) {
@@ -205,6 +226,7 @@ extern "C" __global__ void k_eval(
         }
     }
     pair_nacc[p] = nacc;
+    if (mode == 3) pair_key[p] = kmax;
     pair_disc[3 * p] = dn;
     pair_disc[3 * p + 1] = dn > 0.f ? dm + __logf(ds1) : (-INF_F);
     pair_disc[3 * p + 2] = dn > 0.f ? 2.f * dm + __logf(ds2) : (-INF_F);
@@ -297,14 +319,26 @@ class CoherentGPU:
 
         self.cp = cp
         self.setup = setup
-        self.row_selection = setup.get("row_selection", "bestfit")
-        if self.row_selection not in ("bestfit", "phase_marginalized_priority"):
-            raise ValueError(self.row_selection)
-        self.use_priority = self.row_selection == "phase_marginalized_priority"
-        if self.use_priority and setup.get("ln_N_k") is None:
+        from dot_pe import priority_sampling
+
+        self.row_selection = priority_sampling.check_mode(
+            setup.get("row_selection", "bestfit")
+        )
+        self.use_priority = priority_sampling.is_priority(self.row_selection)
+        self.merge_phase = priority_sampling.merges_phase(self.row_selection)
+        if priority_sampling.has_weight_cols(self.row_selection) and (
+            setup.get("ln_N_k") is None
+        ):
             raise ValueError(
-                'row_selection="phase_marginalized_priority" needs setup["ln_N_k"]'
+                f'row_selection="{self.row_selection}" needs setup["ln_N_k"]'
             )
+        # kernel mode of pass 2: 0 rows by best fit, 1 pairs, 2 rows by priority
+        if self.merge_phase:
+            self.kernel_mode = 1
+        elif self.use_priority:
+            self.kernel_mode = 2
+        else:
+            self.kernel_mode = 0
         self.ln_n_k = float(setup.get("ln_N_k") or 0.0)
         self.seed = int(setup.get("selection_seed") or 0) & 0xFFFFFFFFFFFFFFFF
         self.bank_index = int(setup.get("bank_index", 0))
@@ -454,6 +488,74 @@ class CoherentGPU:
         )  # (mm, i, e)
         return cp.ascontiguousarray(dh), cp.ascontiguousarray(hh)
 
+    # ── pass 2 launch ─────────────────────────────────────────────────────
+    def _eval(
+        self, mode, dh, hh, n_i, n_e, bound_d, thr_d, logw_i, ibank, emit_cut, key_cut, cap
+    ) -> dict:
+        """Allocate the outputs of ``k_eval`` for `mode` and launch it; return them."""
+        cp = self.cp
+        npairs = n_i * n_e
+        per_pair = npairs if mode in (1, 3) else 1
+        o = {
+            "out_i": cp.empty(cap, cp.int32),
+            "out_e": cp.empty(cap, cp.int32),
+            "out_o": cp.empty(cap, cp.int32),
+            **{
+                c: cp.empty(cap, cp.float32)
+                for c in ("out_lnl", "out_post", "out_bf", "out_dh", "out_hh")
+            },
+            "out_key": cp.empty(cap if mode == 2 else 1, cp.float64),
+            "pair_lnw": cp.empty(per_pair, cp.float64),
+            "pair_key": cp.empty(per_pair, cp.float64),
+            "pair_nacc": cp.empty(npairs, cp.int32),
+            "pair_disc": cp.empty(3 * npairs, cp.float32),
+            "emit_count": cp.zeros(1, cp.int32),
+        }
+        self.k_eval(
+            ((npairs + self.THREADS - 1) // self.THREADS,),
+            (self.THREADS,),
+            (
+                dh,
+                hh,
+                np.int32(n_i),
+                np.int32(n_e),
+                np.int32(self.n_phi),
+                self.dp,
+                self.hp,
+                bound_d,
+                thr_d,
+                np.int32(self.blocksize_e),
+                logw_i,
+                self.logw_e,
+                ibank,
+                np.uint64(self.seed),
+                np.int32(self.bank_index),
+                np.float64(self.ln_n_k),
+                np.int64(DISC_STRIDE),
+                np.int32(mode),
+                np.float32(emit_cut),
+                o["emit_count"],
+                np.int32(cap),
+                o["out_i"],
+                o["out_e"],
+                o["out_o"],
+                o["out_lnl"],
+                o["out_post"],
+                o["out_bf"],
+                o["out_dh"],
+                o["out_hh"],
+                o["pair_lnw"],
+                o["pair_key"],
+                o["pair_nacc"],
+                o["pair_disc"],
+                np.float64(key_cut),
+                o["out_key"],
+                *self.lookup.kernel_args(),
+            ),
+            shared_mem=self.shared_bytes,
+        )
+        return o
+
     # ── one intrinsic block ───────────────────────────────────────────────
     def run_iblock(
         self,
@@ -536,94 +638,63 @@ class CoherentGPU:
         n_acc_pairs = int(accepted_pair.sum())
 
         k = self.max_per_block
-        if self.use_priority or k is None:
-            emit_cut = -np.inf
-        else:
-            # The block's k-th best accepted row is >= the k-th largest accepted pair
-            # maximum.
-            acc_max = cp.where(accepted_pair, pm[:, :n_e], -cp.inf).ravel()
-            emit_cut = (
-                -np.inf
-                if n_acc_pairs <= k
-                else float(cp.partition(acc_max, npairs - k)[npairs - k])
-            )
-        if np.isfinite(emit_cut):
-            emit_cut -= EMIT_MARGIN
-            emit_cap = int((acc_max >= emit_cut - EMIT_MARGIN).sum()) * n_phi
-        else:
-            emit_cap = n_acc_pairs * n_phi
-        if not self.use_priority and emit_cap > MAX_EMIT_ROWS:
-            raise RuntimeError(
-                f"bestfit mode would emit up to {emit_cap} rows (> {MAX_EMIT_ROWS}); "
-                "set max_output_per_block"
-            )
-        cap = npairs if self.use_priority else max(1, emit_cap)
-
-        ln_ = lambda dtype: cp.empty(cap, dtype)
-        out_i, out_e, out_o = ln_(cp.int32), ln_(cp.int32), ln_(cp.int32)
-        out_lnl, out_post, out_bf, out_dh, out_hh = (ln_(cp.float32) for _ in range(5))
-        pair_lnw = cp.empty(npairs if self.use_priority else 1, cp.float64)
-        pair_key = cp.empty(npairs if self.use_priority else 1, cp.float64)
-        pair_nacc = cp.empty(npairs, cp.int32)
-        pair_disc = cp.empty(3 * npairs, cp.float32)
-        emit_count = cp.zeros(1, cp.int32)
-        n_rows = npairs * n_phi
-        disc_stride = DISC_STRIDE
+        mode = self.kernel_mode
         logw_i = cp.asarray(self.logw_i[i_block].astype(np.float32))
         ibank = cp.asarray(i_block)
-        self.k_eval(
-            grid,
-            blk,
-            (
-                dh,
-                hh,
-                np.int32(n_i),
-                np.int32(n_e),
-                np.int32(n_phi),
-                self.dp,
-                self.hp,
-                bound_d,
-                thr_d,
-                np.int32(self.blocksize_e),
-                logw_i,
-                self.logw_e,
-                ibank,
-                np.uint64(self.seed),
-                np.int32(self.bank_index),
-                np.float64(self.ln_n_k),
-                np.int64(disc_stride),
-                np.int32(1 if self.use_priority else 0),
-                np.float32(emit_cut),
-                emit_count,
-                np.int32(cap),
-                out_i,
-                out_e,
-                out_o,
-                out_lnl,
-                out_post,
-                out_bf,
-                out_dh,
-                out_hh,
-                pair_lnw,
-                pair_key,
-                pair_nacc,
-                pair_disc,
-                *self.lookup.kernel_args(),
-            ),
-            shared_mem=self.shared_bytes,
-        )
+        evalargs = (dh, hh, n_i, n_e, bound_d, thr_d, logw_i, ibank)
+        emit_cut, key_cut = -np.inf, -np.inf
+        if mode == 0:
+            if k is not None:
+                # The block's k-th best accepted row is >= the k-th largest accepted
+                # pair maximum.
+                acc_max = cp.where(accepted_pair, pm[:, :n_e], -cp.inf).ravel()
+                if n_acc_pairs > k:
+                    emit_cut = float(cp.partition(acc_max, npairs - k)[npairs - k])
+            if np.isfinite(emit_cut):
+                emit_cut -= EMIT_MARGIN
+                emit_cap = int((acc_max >= emit_cut - EMIT_MARGIN).sum()) * n_phi
+            else:
+                emit_cap = n_acc_pairs * n_phi
+            cap = max(1, emit_cap)
+        elif mode == 1:
+            cap = npairs
+        else:
+            # Row priority: a first evaluation gives each pair's largest row key; rows
+            # are emitted above the (k+1)-th largest of these, so that the k kept rows
+            # and the largest dropped key are all among the emitted rows.
+            pre = self._eval(3, *evalargs, -np.inf, -np.inf, 1)
+            pk, nacc = pre["pair_key"], pre["pair_nacc"]
+            n_fin = int(cp.isfinite(pk).sum())
+            if k is not None and n_fin > k:
+                c = float(cp.partition(pk, npairs - (k + 1))[npairs - (k + 1)])
+                key_cut = c - 1e-9 * max(1.0, abs(c))
+                cap = int(nacc[pk >= key_cut].sum())
+            else:
+                cap = int(nacc[cp.isfinite(pk)].sum())
+            cap = max(1, cap)
+            del pre
+        if mode in (0, 2) and cap > MAX_EMIT_ROWS:
+            raise RuntimeError(
+                f"{self.row_selection} would emit up to {cap} rows (> {MAX_EMIT_ROWS}); "
+                "set max_output_per_block"
+            )
+        r = self._eval(mode, *evalargs, emit_cut, key_cut, cap)
+        out = r
+        pair_nacc, pair_disc, emit_count = r["pair_nacc"], r["pair_disc"], r["emit_count"]
 
         t0 = self._tick("pass2_eval", t0)
         if self.debug:
             self.last = {
                 "thr": thr,
-                "pair_lnw": pair_lnw,
-                "pair_key": pair_key,
+                "pair_lnw": r["pair_lnw"],
+                "pair_key": r["pair_key"],
                 "pair_nacc": pair_nacc,
                 "pmax": pmax,
                 "emit_cut": emit_cut,
-                "out_o": out_o,
+                "key_cut": key_cut,
+                "out_o": r["out_o"],
             }
+        n_rows = npairs * n_phi
         n_dist_marg = int(pair_nacc.sum())
         n_disc = n_rows - n_dist_marg
         disc = pair_disc.reshape(npairs, 3)
@@ -635,48 +706,64 @@ class CoherentGPU:
         else:
             lse_disc = lsse_disc = -np.inf
 
+        def row_cols(sel, i_of, e_of):
+            return {
+                "i": i_of,
+                "e": e_of,
+                "o": out["out_o"][sel],
+                "lnl_marginalized": out["out_lnl"][sel],
+                "ln_posterior": out["out_post"][sel],
+                "bestfit_lnlike": out["out_bf"][sel],
+                "d_h_1Mpc": out["out_dh"][sel],
+                "h_h_1Mpc": out["out_hh"][sel],
+            }
+
         tau_blk = -np.inf
-        if self.use_priority:
+        if mode == 1:
+            pair_key, pair_lnw = r["pair_key"], r["pair_lnw"]
             sel = cp.flatnonzero(cp.isfinite(pair_key))
             if k is not None and len(sel) > k:
-                keys = pair_key[sel]
-                order = cp.argsort(-keys)
-                tau_blk = float(keys[order[k]])
+                if self.use_priority:
+                    keys = pair_key[sel]
+                    order = cp.argsort(-keys)
+                    tau_blk = float(keys[order[k]])
+                else:  # pairs of highest pair best fit
+                    order = cp.argsort(-pmax[sel])
                 sel = sel[order[:k]]
-            cols = {
-                "i": ibank[sel // n_e],
-                "e": (sel % n_e).astype(cp.int64),
-                "o": out_o[sel],
-                "lnl_marginalized": out_lnl[sel],
-                "ln_posterior": out_post[sel],
-                "bestfit_lnlike": out_bf[sel],
-                "d_h_1Mpc": out_dh[sel],
-                "h_h_1Mpc": out_hh[sel],
-                "ln_phase_marginalized_weight": pair_lnw[sel],
-                "priority_key": pair_key[sel],
-            }
+            cols = row_cols(sel, ibank[sel // n_e], (sel % n_e).astype(cp.int64))
+            cols["ln_phase_marginalized_weight"] = pair_lnw[sel]
+            if self.use_priority:
+                cols["priority_key"] = pair_key[sel]
+            else:
+                cols["pair_bestfit_lnlike"] = pmax[sel]
             cols["priority_tau"] = cp.full(len(sel), tau_blk)
         else:
             n_emit = int(emit_count.get()[0])
             if n_emit > cap:
                 raise RuntimeError(f"emit buffer overflow: {n_emit} > {cap}")
-            if np.isfinite(emit_cut) and n_emit < k:
+            if (np.isfinite(emit_cut) and n_emit < k) or (
+                np.isfinite(key_cut) and n_emit < k + 1
+            ):
                 raise RuntimeError(
-                    f"emitted {n_emit} rows < k = {k} above emit_cut {emit_cut}"
+                    f"emitted {n_emit} rows, too few for k = {k} "
+                    f"(emit_cut {emit_cut}, key_cut {key_cut})"
                 )
             sel = cp.arange(n_emit)
-            if k is not None and n_emit > k:
-                sel = cp.argsort(-out_bf[:n_emit])[:k]
-            cols = {
-                "i": ibank[out_i[sel]],
-                "e": out_e[sel].astype(cp.int64),
-                "o": out_o[sel],
-                "lnl_marginalized": out_lnl[sel],
-                "ln_posterior": out_post[sel],
-                "bestfit_lnlike": out_bf[sel],
-                "d_h_1Mpc": out_dh[sel],
-                "h_h_1Mpc": out_hh[sel],
-            }
+            if mode == 2:
+                keys = r["out_key"][:n_emit]
+                if k is not None and n_emit > k:
+                    order = cp.argsort(-keys)
+                    tau_blk = float(keys[order[k]])
+                    sel = order[:k]
+            elif k is not None and n_emit > k:
+                sel = cp.argsort(-out["out_bf"][:n_emit])[:k]
+            cols = row_cols(sel, ibank[out["out_i"][sel]], out["out_e"][sel].astype(cp.int64))
+            if mode == 2:
+                cols["ln_phase_marginalized_weight"] = (
+                    out["out_post"][sel].astype(cp.float64) - self.ln_n_k
+                )
+                cols["priority_key"] = r["out_key"][sel]
+                cols["priority_tau"] = cp.full(len(sel), tau_blk)
         t0 = self._tick("select", t0)
         if return_device:
             return cols, n_disc, lse_disc, lsse_disc, n_dist_marg

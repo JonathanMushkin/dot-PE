@@ -28,14 +28,78 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-ROW_SELECTION_MODES = ("bestfit", "phase_marginalized_priority")
+ROW_SELECTION_MODES = (
+    "bestfit",
+    "phase_marginalized_bestfit",
+    "priority",
+    "phase_marginalized_priority",
+)
 PRIORITY_COLS = ("ln_phase_marginalized_weight", "priority_key", "priority_tau")
+PAIR_BESTFIT_COL = "pair_bestfit_lnlike"
+
+# ── Modes ──
+# Two research modes (branch row-selection-comparison) separate the two parts of
+# "phase_marginalized_priority":
+# - "phase_marginalized_bestfit": phase marginalization; the trims keep the pairs of
+#   largest pair best fit (the largest bestfit_lnlike over the pair's accepted rows);
+#   weights unchanged (priority_tau stays -inf).
+# - "priority": no phase marginalization; one sample per accepted row, priority
+#   sampling of the rows. ``ln_phase_marginalized_weight`` is then the row's own
+#   weight ln_posterior - ln N_k.
 
 
 def check_mode(mode: str) -> str:
     if mode not in ROW_SELECTION_MODES:
         raise ValueError(f"row_selection must be one of {ROW_SELECTION_MODES}, got {mode!r}")
     return mode
+
+
+def merges_phase(mode: str) -> bool:
+    """True if the mode keeps one sample per (intrinsic, extrinsic) pair."""
+    return check_mode(mode).startswith("phase_marginalized")
+
+
+def is_priority(mode: str) -> bool:
+    """True if the trims are priority sampling (random keys, thresholds)."""
+    return check_mode(mode).endswith("priority")
+
+
+def has_weight_cols(mode: str) -> bool:
+    """True if the samples carry ``ln_phase_marginalized_weight`` and ``priority_tau``,
+    from which ``ln_priority_weight`` is computed."""
+    return check_mode(mode) != "bestfit"
+
+
+def extra_cols(mode: str) -> tuple[str, ...]:
+    """Columns a mode adds to the eight of ``bestfit``."""
+    mode = check_mode(mode)
+    if mode == "bestfit":
+        return ()
+    if mode == "phase_marginalized_bestfit":
+        return ("ln_phase_marginalized_weight", "priority_tau", PAIR_BESTFIT_COL)
+    return PRIORITY_COLS
+
+
+def rank_col(mode: str) -> str:
+    """The column the trims rank by (largest kept)."""
+    mode = check_mode(mode)
+    if mode == "bestfit":
+        return "bestfit_lnlike"
+    if mode == "phase_marginalized_bestfit":
+        return PAIR_BESTFIT_COL
+    return "priority_key"
+
+
+def trim(df: pd.DataFrame, k: int, mode: str) -> tuple[pd.DataFrame, float]:
+    """Keep the k samples of largest ``rank_col(mode)``; return them and the largest
+    dropped priority (priority modes) or -inf."""
+    if len(df) <= k:
+        return df, -np.inf
+    if is_priority(mode):
+        return top_by_key(df, k)
+    col = df[rank_col(mode)].to_numpy()
+    keep = np.argpartition(col, len(df) - k)[len(df) - k :]
+    return df.iloc[keep].reset_index(drop=True), -np.inf
 
 
 def ln_n_k_of(setup: dict, mode: str) -> float:
@@ -65,15 +129,17 @@ def selection_rng(seed, bank_index: int, i_block_start: int) -> np.random.Genera
     return np.random.default_rng([int(seed or 0), int(bank_index), int(i_block_start)])
 
 
-def marginalize_phase(i_k, e_k, ln_post_k, rng):
+def marginalize_phase(i_k, e_k, ln_post_k, rng, max_of=None):
     """One row per (i, e) pair, its phase drawn with probability w_o / W.
 
     Returns the positions (into the input arrays) of the chosen rows and ln W per chosen row,
-    on the scale of ``ln_post_k``.
+    on the scale of ``ln_post_k``. With ``max_of`` (an array aligned with the input), also
+    returns its maximum over each pair's rows, aligned with the chosen rows.
     """
     n = len(i_k)
     if n == 0:
-        return np.zeros(0, dtype=np.int64), np.zeros(0)
+        empty = (np.zeros(0, dtype=np.int64), np.zeros(0))
+        return empty + ((np.zeros(0),) if max_of is not None else ())
     key = (np.asarray(i_k, np.int64) << 32) | np.asarray(e_k, np.int64)
     # Gumbel-max: argmax over the pair of ln w + Gumbel draws with probability w / W.
     g = ln_post_k - np.log(-np.log(1.0 - rng.random(n)))
@@ -93,7 +159,10 @@ def marginalize_phase(i_k, e_k, ln_post_k, rng):
         raise ValueError("marginalize_phase: a pair has no finite ln_posterior (NaN in the input)")
     mx = np.maximum.reduceat(lw, starts)
     ln_w_marg = mx + np.log(np.add.reduceat(np.exp(lw - np.repeat(mx, sizes)), starts))
-    return order[first], ln_w_marg
+    if max_of is None:
+        return order[first], ln_w_marg
+    pair_max = np.maximum.reduceat(np.asarray(max_of, float)[order], starts)
+    return order[first], ln_w_marg, pair_max
 
 
 def top_by_key(df: pd.DataFrame, k: int) -> tuple[pd.DataFrame, float]:

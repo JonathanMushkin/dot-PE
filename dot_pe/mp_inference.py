@@ -476,18 +476,11 @@ def _run_coherent_mp(
                         accumulated = df
                     else:
                         accumulated = pd.concat([accumulated, df], ignore_index=True)
-                        if (row_selection == "phase_marginalized_priority"
-                                and len(accumulated) > size_limit):
-                            accumulated, tau = priority_sampling.top_by_key(accumulated, size_limit)
-                            tau_bank = max(tau_bank, tau)
-                        elif len(accumulated) > size_limit:
-                            top_idx = np.argpartition(
-                                accumulated["bestfit_lnlike"].values,
-                                -size_limit,
-                            )[-size_limit:]
-                            accumulated = accumulated.iloc[top_idx].reset_index(
-                                drop=True
+                        if len(accumulated) > size_limit:
+                            accumulated, tau = priority_sampling.trim(
+                                accumulated, size_limit, row_selection
                             )
+                            tau_bank = max(tau_bank, tau)
 
         if accumulated is not None:
             combined = accumulated
@@ -496,7 +489,7 @@ def _run_coherent_mp(
                 columns=CoherentLikelihoodProcessor.PROB_SAMPLES_COLS
             )
 
-        if row_selection == "phase_marginalized_priority":
+        if priority_sampling.has_weight_cols(row_selection):
             combined = priority_sampling.raise_tau(combined, tau_bank)
             combined["ln_priority_weight"] = priority_sampling.ln_priority_weight(
                 combined, np.log(n_total_samples)
@@ -684,9 +677,14 @@ def run(
         bank's selection; banks not listed contribute no seeds.  Stage 5
         still uses the full selection.  Cannot be combined with
         ``seed_pool_lnlike_drop``.
-    row_selection : {"bestfit", "phase_marginalized_priority"}
+    row_selection : {"bestfit", "phase_marginalized_bestfit", "priority",
+                     "phase_marginalized_priority"}
         Which coherent rows are kept under ``size_limit``.  "bestfit" (default)
-        keeps the rows of highest ``bestfit_lnlike``.
+        keeps the rows of highest ``bestfit_lnlike``.  The research modes
+        "phase_marginalized_bestfit" (phase marginalization, pairs of highest
+        pair best fit kept) and "priority" (priority sampling of rows, no phase
+        marginalization) separate the two parts of the last mode
+        (``dot_pe.priority_sampling``).
         "phase_marginalized_priority" marginalizes each (intrinsic, extrinsic)
         pair over phase and keeps a priority sample whose weights carry the
         correction column ``ln_priority_weight`` (``dot_pe.priority_sampling``).

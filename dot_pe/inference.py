@@ -1532,15 +1532,20 @@ def aggregate_and_save_results(
                 combined_prob_samples.loc[mask, "ln_posterior"] - np.log(n_k)
             )
 
-    if row_selection == "phase_marginalized_priority":
-        if "priority_key" not in combined_prob_samples.columns:
+    if priority_sampling.has_weight_cols(row_selection):
+        missing = [
+            c
+            for c in priority_sampling.extra_cols(row_selection)
+            if c not in combined_prob_samples.columns
+        ]
+        if missing:
             raise ValueError(
-                'row_selection="phase_marginalized_priority" needs per-bank tables made with '
-                "that option (column priority_key); only the multiprocessing path "
-                "(dot_pe.mp_inference) produces them"
+                f'row_selection="{row_selection}" needs per-bank tables made with '
+                f"that option (columns {missing}); only the multiprocessing and GPU "
+                "paths (dot_pe.mp_inference, dot_pe_gpu) produce them"
             )
-        combined_prob_samples, tau_glob = priority_sampling.top_by_key(
-            combined_prob_samples, size_limit
+        combined_prob_samples, tau_glob = priority_sampling.trim(
+            combined_prob_samples, size_limit, row_selection
         )
         combined_prob_samples = priority_sampling.raise_tau(combined_prob_samples, tau_glob)
         ln_n_k = (

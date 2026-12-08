@@ -35,6 +35,9 @@ from .likelihood_calculating import (
     invalid_bestfit_mask,
 )
 from . import priority_sampling
+
+# Smallest per-i-block cap on the rows a worker returns (tests lower it).
+MIN_OUTPUT_PER_BLOCK = 50_000
 from .sample_processing import IntrinsicSampleProcessor
 from .utils import safe_logsumexp, inds_to_blocks
 
@@ -110,7 +113,9 @@ def precompute_coherent_setup(
 
     # Config
     n_blocks = len(inds_to_blocks(selected_inds, blocksize))
-    max_output_per_block = max(50_000, 2 * size_limit // max(1, n_blocks))
+    max_output_per_block = max(
+        MIN_OUTPUT_PER_BLOCK, 2 * size_limit // max(1, n_blocks)
+    )
     with open(setup_dir / "setup.json", "w") as f:
         json.dump(
             {
@@ -231,9 +236,10 @@ def run_thin_iblock(i_block, e_blocks, setup, waveform_dir):
     max_diff      = setup["max_bestfit_lnlike_diff"]
     incoherent_i  = setup.get("incoherent_lnlike_i")  # bank-indexed; None = no bound
     row_selection = priority_sampling.check_mode(setup.get("row_selection", "bestfit"))
-    use_priority  = row_selection == "phase_marginalized_priority"
+    use_priority  = priority_sampling.is_priority(row_selection)
+    merge_phase   = priority_sampling.merges_phase(row_selection)
+    weight_cols   = priority_sampling.has_weight_cols(row_selection)
     ln_n_k        = priority_sampling.ln_n_k_of(setup, row_selection)
-    rank_col      = "priority_key" if use_priority else "bestfit_lnlike"
     tau_blk       = -np.inf  # largest priority_key dropped in this i-block
 
     # Load raw waveforms and apply pre-cached dt correction (pure numpy)
@@ -303,22 +309,27 @@ def run_thin_iblock(i_block, e_blocks, setup, waveform_dir):
             ln_post_k = lnl_k + logw_i[bank_i_k] + logw_e[bank_e_k]
             bestfit_k = bestfit_ieo[i_k, e_k, o_k]
 
-            if use_priority:
+            extra = {}
+            if merge_phase:
                 # Phase-marginalize: one row per (i, e) pair, weight summed over phase.
-                pos, ln_w_marg = priority_sampling.marginalize_phase(
-                    i_k, e_k, ln_post_k, selection_rng
+                pos, ln_w_marg, pair_bf = priority_sampling.marginalize_phase(
+                    i_k, e_k, ln_post_k, selection_rng, max_of=bestfit_k
                 )
                 ln_w_marg = ln_w_marg - ln_n_k
                 bank_i_k, bank_e_k, o_k = bank_i_k[pos], bank_e_k[pos], o_k[pos]
                 lnl_k, ln_post_k, bestfit_k = lnl_k[pos], ln_post_k[pos], bestfit_k[pos]
                 dh_k, hh_k = dh_k[pos], hh_k[pos]
-                extra = {
-                    "ln_phase_marginalized_weight": ln_w_marg,
-                    "priority_key": ln_w_marg - np.log1p(-selection_rng.random(len(pos))),
-                    "priority_tau": np.full(len(pos), -np.inf),
-                }
-            else:
-                extra = {}
+                if not use_priority:
+                    extra[priority_sampling.PAIR_BESTFIT_COL] = pair_bf
+            elif weight_cols:
+                ln_w_marg = ln_post_k - ln_n_k  # one sample per row
+            if weight_cols:
+                extra["ln_phase_marginalized_weight"] = ln_w_marg
+                extra["priority_tau"] = np.full(len(ln_w_marg), -np.inf)
+            if use_priority:
+                extra["priority_key"] = ln_w_marg - np.log1p(
+                    -selection_rng.random(len(ln_w_marg))
+                )
 
             all_frames.append(pd.DataFrame({
                 "i":               bank_i_k.astype(np.int64),
@@ -338,15 +349,11 @@ def run_thin_iblock(i_block, e_blocks, setup, waveform_dir):
                 n_acc = sum(len(f) for f in all_frames)
                 if n_acc > 2 * max_per_block:
                     merged = pd.concat(all_frames, ignore_index=True)
-                    if use_priority:
-                        merged, tau = priority_sampling.top_by_key(merged, max_per_block)
-                        tau_blk = max(tau_blk, tau)
-                        all_frames = [merged]
-                    else:
-                        top_idx = np.argpartition(
-                            merged[rank_col].values, -max_per_block
-                        )[-max_per_block:]
-                        all_frames = [merged.iloc[top_idx].reset_index(drop=True)]
+                    merged, tau = priority_sampling.trim(
+                        merged, max_per_block, row_selection
+                    )
+                    tau_blk = max(tau_blk, tau)
+                    all_frames = [merged]
 
         # ── Discarded samples stats ───────────────────────────────────────
         n_disc_blk = int(np.sum(~accepted))
@@ -388,21 +395,17 @@ def run_thin_iblock(i_block, e_blocks, setup, waveform_dir):
         # The global orchestrator applies a further top-k merge across all blocks.
         max_per_block = setup.get("max_output_per_block")
         if max_per_block is not None and len(prob_samples_df) > max_per_block:
-            if use_priority:
-                prob_samples_df, tau = priority_sampling.top_by_key(prob_samples_df, max_per_block)
-                tau_blk = max(tau_blk, tau)
-            else:
-                top_idx = np.argpartition(
-                    prob_samples_df[rank_col].values, -max_per_block
-                )[-max_per_block:]
-                prob_samples_df = prob_samples_df.iloc[top_idx].reset_index(drop=True)
+            prob_samples_df, tau = priority_sampling.trim(
+                prob_samples_df, max_per_block, row_selection
+            )
+            tau_blk = max(tau_blk, tau)
         if use_priority:
             prob_samples_df = priority_sampling.raise_tau(prob_samples_df, tau_blk)
     else:
         prob_samples_df = pd.DataFrame(columns=[
             "i", "e", "o", "lnl_marginalized", "ln_posterior",
             "bestfit_lnlike", "d_h_1Mpc", "h_h_1Mpc",
-            *(priority_sampling.PRIORITY_COLS if use_priority else ()),
+            *priority_sampling.extra_cols(row_selection),
         ])
 
     cached_dt_slice = {int(idx): float(dt_linfree[idx]) for idx in i_block}
