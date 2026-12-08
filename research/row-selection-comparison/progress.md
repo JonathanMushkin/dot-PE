@@ -16,3 +16,4 @@ Dates in IST. Jobs, decisions and approvals of `design.md`.
 | 2026-12-08 05:12 | Jobs 313611, 313613, 313615, 313617 | `pytest tests` (CPU); `tests/gpu/test_row_selection_modes_gpu.py`; `tests/gpu` without and with the mode-set tests (GPU). |
 | 2026-12-08 | Review 3 | Reviewer agent: APPROVE. Applied before approval: M1 (verdict requires both S and its bootstrap end beyond B'), M2 (limitation: the chosen events are the most favourable to rule (b)). M3: GPU tests must pass before the pilot. |
 | 2026-12-08 | Design approved | `design.md` at the commit of this row; approval row also in research/progress.md. No result of the experiment exists. |
+| 2026-12-08 | GPU tests | All pass (jobs 313611-313617, rows in research/progress.md): new rules on the GPU 7 passed; existing tests/gpu 44 passed; CPU 114 passed. Pilot next. |
