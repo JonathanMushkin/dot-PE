@@ -1,8 +1,13 @@
 #!/usr/bin/env python
-"""Posteriors of luminosity distance and best-fit log-likelihood for one event: one corner
-plot with the four rules and cogwheel overlaid (2D 50 % and 90 % regions, and the two
-marginals). Rules (a), (b), (c) from `run_event.py`; rule (d) from the event's P3 run.
-Writes `figs/posteriors_<event>.png` next to this script.
+"""Posteriors of luminosity distance and a log-likelihood for one event: one corner plot
+with the four rules and cogwheel overlaid (2D 50 % and 90 % regions, and the two marginals).
+Rules (a), (b), (c) from `run_event.py`; rule (d) from the event's P3 run.
+
+The log-likelihood (`--y`) is one of: `bestfit`, maximized over distance; `marginalized`,
+marginalized over distance with dot-PE's distance prior (cogwheel's `LookupTable()`; for
+cogwheel samples computed from `lnl`, `h_h` and `d_luminosity`, since cogwheel's own
+`lnl_marginalized` column is marginalized over more than distance); `pointwise`, at the
+sample's distance (`lnl`). Writes `figs/posteriors_<event>[_<y>].png` and `.pdf`.
 """
 
 from __future__ import annotations
@@ -19,6 +24,7 @@ sys.path.insert(0, str(HERE))
 
 from analyze import COLORS, OUT  # noqa: E402
 from common import cogwheel_set, dotpe_set, wquantile  # noqa: E402
+import pandas as pd  # noqa: E402
 
 PAR = ("d_L", "b")
 NAMES = {
@@ -28,7 +34,28 @@ NAMES = {
     "d": "Priority sampling\n+ phase marginalization",
     "cog": "cogwheel",
 }
-AXIS = {"d_L": r"luminosity distance $d_L$ [Mpc]", "b": r"best-fit $\ln\mathcal{L}$"}
+AXIS = {"d_L": r"luminosity distance $d_L$ [Mpc]"}
+Y_AXIS = {
+    "bestfit": r"best-fit $\ln\mathcal{L}$",
+    "marginalized": r"distance-marginalized $\ln\mathcal{L}$",
+    "pointwise": r"$\ln\mathcal{L}$",
+}
+
+
+def y_of(s: pd.DataFrame, kind: str) -> np.ndarray:
+    """The log-likelihood `kind` of each sample (dot-PE or cogwheel samples)."""
+    if kind == "pointwise":
+        return s["lnl"].to_numpy(float)
+    if kind == "marginalized":
+        if "d_h_1Mpc" in s:
+            return s["lnl_marginalized"].to_numpy(float)
+        from cogwheel.likelihood import LookupTable
+
+        d = s["d_luminosity"].to_numpy(float)
+        hh = s["h_h"].to_numpy(float)
+        dh = s["lnl"].to_numpy(float) + hh / 2
+        return LookupTable().lnlike_marginalized(dh * d, hh * d**2)
+    raise ValueError(kind)
 
 
 # ── Plot ──
@@ -48,6 +75,7 @@ def regions(ax, x, y, w, bins, color) -> None:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--event", default="GW230609_010824")
+    ap.add_argument("--y", choices=tuple(Y_AXIS), default="bestfit")
     a = ap.parse_args()
     import matplotlib
 
@@ -56,10 +84,13 @@ def main() -> int:
 
     sel = {r["event"]: r for r in json.loads((HERE / "events.json").read_text())["candidates"]}
     row = sel[a.event]
-    sets = {"cog": cogwheel_set(Path(row["cogwheel_run"]))}
+    rundirs = {"cog": Path(row["cogwheel_run"])}
     for arm in "abcd":
-        rd = Path(row["priority_run"]) if arm == "d" else OUT / a.event / arm
-        sets[arm] = dotpe_set(rd)
+        rundirs[arm] = Path(row["priority_run"]) if arm == "d" else OUT / a.event / arm
+    sets = {k: (cogwheel_set if k == "cog" else dotpe_set)(rd) for k, rd in rundirs.items()}
+    if a.y != "bestfit":
+        for k, rd in rundirs.items():
+            sets[k].d["b"] = y_of(pd.read_feather(rd / "samples.feather"), a.y)
 
     allx = {p: np.concatenate([s.d[p] for s in sets.values()]) for p in PAR}
     allw = np.concatenate([s.w / s.w.sum() for s in sets.values()])
@@ -94,9 +125,10 @@ def main() -> int:
     side.set_xticks([])
     side.set_yticklabels([])
     main.set_xlabel(AXIS["d_L"])
-    main.set_ylabel(AXIS["b"])
+    main.set_ylabel(Y_AXIS[a.y])
     fig.suptitle(a.event, fontsize=14, y=0.92)
-    out = HERE / "figs" / f"posteriors_{a.event}.png"
+    suffix = "" if a.y == "bestfit" else f"_{a.y}"
+    out = HERE / "figs" / f"posteriors_{a.event}{suffix}.png"
     fig.savefig(out, dpi=150, bbox_inches="tight")
     fig.savefig(out.with_suffix(".pdf"), bbox_inches="tight")
     print(out)
