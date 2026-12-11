@@ -82,7 +82,8 @@ def bank_index(bank_id: str) -> int:
 # ── Main ──
 
 
-def main_job(dotpe: Path, event: str, run: str, out: Path, n: int) -> int:
+def main_job(dotpe: Path, event: str, run: str, out: Path, n: int,
+             rundir_root: Path = O4A / "artifacts/pe/dotpe") -> int:
     sys.path.insert(0, str(dotpe))
     import numpy as np
     import pandas as pd
@@ -100,7 +101,7 @@ def main_job(dotpe: Path, event: str, run: str, out: Path, n: int) -> int:
     from dot_pe.waveform_banks import get_waveform
 
     assert Path(dot_pe.__file__).resolve().is_relative_to(dotpe.resolve()), dot_pe.__file__
-    rd = O4A / "artifacts/pe/dotpe" / event / run
+    rd = rundir_root / event / run
     kw = json.loads((rd / "run_kwargs.json").read_text())
     folders = bank_folders(kw)
     n_phi = int(kw["n_phi"])
@@ -133,10 +134,13 @@ def main_job(dotpe: Path, event: str, run: str, out: Path, n: int) -> int:
             cfg = json.loads((bf / "bank_config.json").read_text())
             fbin = np.array(cfg["fbin"])  # the bank's fbin
             lf = LinearFree(ed, waveform_generator_from_config(ed, cfg), par0, fbin)
-            if not np.array_equal(np.asarray(lf.fbin), np.asarray(lk.fbin)):
-                raise SystemExit(f"gridded fbin of LinearFree and Posterior.json differ ({bid})")
+            # LinearFree's fbin: gridded as Posterior.json's (cf980d7) or the bank's (the fix)
+            lf_gridded = np.array_equal(np.asarray(lf.fbin), np.asarray(lk.fbin))
+            if not (lf_gridded or np.array_equal(np.asarray(lf.fbin), fbin)):
+                raise SystemExit(f"LinearFree fbin is neither the gridded nor the bank's ({bid})")
+            result.setdefault("linearfree_fbin", {})[bid] = "gridded" if lf_gridded else "bank"
             result.setdefault("max_abs_bank_minus_gridded_fbin", {})[bid] = float(
-                np.max(np.abs(fbin - np.asarray(lf.fbin))))  # fmt: skip
+                np.max(np.abs(fbin - np.asarray(lk.fbin))))  # fmt: skip
             clp = CoherentLikelihoodProcessor(
                 bf / "intrinsic_sample_bank.feather", bf / "waveforms", n_phi,
                 np.array(cfg["m_arr"]), lf, size_limit=int(kw["size_limit"]))  # fmt: skip
@@ -334,8 +338,10 @@ def main() -> int:
     ap.add_argument("--run", required=True)
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--n", type=int, default=N_SAMPLES, help="posterior samples (pilot: fewer)")
+    ap.add_argument("--rundir-root", type=Path, default=O4A / "artifacts/pe/dotpe",
+                    help="folder holding <event>/<run> (default: o4a-pe-paper production)")
     a = ap.parse_args()
-    return main_job(a.dotpe, a.event, a.run, a.out, a.n)
+    return main_job(a.dotpe, a.event, a.run, a.out, a.n, a.rundir_root)
 
 
 if __name__ == "__main__":
