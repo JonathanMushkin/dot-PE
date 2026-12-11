@@ -157,7 +157,25 @@ class LinearFree(BaseLinearFree):
     """
     Minimal likelihood class for IntrinsicSampleProcessor, namely
     the relative-binning linear-free timeshift summary data.
+
+    `fbin` is kept as given. cogwheel's setter rounds it to the FFT grid of the event data,
+    but dot-PE's bank waveforms are computed at the bank's `fbin`; the summary weights, the
+    reference waveform and the extrinsic time shifts must be at the same frequencies. The
+    B-spline basis of relative binning is evaluated on the FFT grid for any knots, so `fbin`
+    need not lie on it.
     """
+
+    @property
+    def fbin(self):
+        """Relative-binning frequencies [Hz], exactly as given (not rounded)."""
+        return self._fbin
+
+    @fbin.setter
+    def fbin(self, fbin):
+        self._fbin = np.asarray(fbin, dtype=float)
+        self._set_splines()
+        self._set_summary()
+        self._pn_phase_tol = None
 
     def lnlike_and_metadata(self, par_dic):
         """Not implemented, but needed for instantiation."""
