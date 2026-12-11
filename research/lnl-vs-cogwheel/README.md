@@ -6,8 +6,8 @@ Not to be merged. Rules: [`../protocol.md`](../protocol.md). Log: [`progress.md`
 
 | # | Folder | Class | Question | Status |
 |---|---|---|---|---|
-| E1 | [steps](steps/) | bug fix (problem) | Which of five steps between the exact log-likelihood of dot-PE's likelihood object and the recorded `lnl` changes it by more than 0.5 nat on more than 10 % of a run's posterior samples? | design |
-| E2 | [weights](weights/) | measurement | Standard deviation over the posterior samples of the exact log-likelihood of a pair, marginalized over distance and phase, minus the run's value that set the pair's weight | design |
+| E1 | [steps](steps/) | bug fix (problem) | Which of five steps between the exact log-likelihood of dot-PE's likelihood object and the recorded `lnl` changes it by more than 0.5 nat on more than 10 % of a run's posterior samples? | done: [report](steps/2026-12-12_problem.md); step 4 (bank waveforms at the bank's `fbin`, summary weights at `fbin` rounded to the FFT grid) |
+| E2 | [weights](weights/) | measurement | Standard deviation over the posterior samples of the exact log-likelihood of a pair, marginalized over distance and phase, minus the run's value that set the pair's weight | done: [report](weights/2026-12-12_measurement.md); 1.06 nat (GW230529_181500), 0.29 (GW230518_125908), 0.065 (control) |
 
 `evaluate.py` computes the values of both experiments, one 1-core LSF job per run. Outputs go to
 `artifacts/research/lnl-vs-cogwheel/` (git-ignored). The analysis repos and `~/dot-PE` are read
