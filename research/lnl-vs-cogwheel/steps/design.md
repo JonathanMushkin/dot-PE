@@ -8,7 +8,7 @@ The weights question of the request is experiment E2, [`../weights/design.md`](.
 ## Question
 
 Between the exact log-likelihood of dot-PE's own likelihood object and the log-likelihood dot-PE
-records for a posterior sample, which of the five steps listed under "Routes and steps" changes
+records for a posterior sample, which of the six steps listed under "Routes and steps" changes
 the log-likelihood by more than 0.5 nat on more than 10 % of the posterior samples of a run?
 If no single step does on a run, the answer names the step with the largest median absolute
 change.
@@ -22,14 +22,14 @@ dot-PE" sieve term of +0.0.
 
 1. On GW230529_181500 run_2 and GW230518_125908 run_3, the step that departs, or, if none does,
    the step with the largest median |c_k|, is a step of the computation of (d|h) and (h|h):
-   step 2, 3 or 5. It is not step 1 (the start frequency of the waveform) and not step 4 (the
+   step 2, 3, 4 or 6. It is not step 1 (the start frequency of the waveform) and not step 5 (the
    run's representation of the sample).
 2. On the control run, no step departs.
 
 "Departs" is defined under "Measure". Disproved if any of these holds, on GW230529_181500 run_2
 or on GW230518_125908 run_3 for items 1 and 2:
 1. step 1 departs, or carries the largest median |c_k|;
-2. step 4 departs, or carries the largest median |c_k|;
+2. step 5 departs, or carries the largest median |c_k|;
 3. any step departs on the control run.
 
 ## Control
@@ -57,9 +57,10 @@ o4b-pe-paper `dev/bestfit_offset/cross_eval.py --n-posterior 200`. In these runs
 1, so the draw is uniform over the posterior samples. Runs 2 and 3 thereby use the same samples as
 the request's table.
 
-Swept variable: the route (below), from 0 to 5. Held fixed: the runs, the samples, each sample's
+Swept variable: the route (below), from 0 to 6. Held fixed: the runs, the samples, each sample's
 parameters and drawn distance D, the event data, the bank waveforms and extrinsic samples of the
-run, and `par_dic_0`, `fbin` and `asd_drift` of the run's likelihood.
+run, the bank's `fbin`, and `par_dic_0`, the gridded `fbin` and `asd_drift` of the run's
+likelihood.
 
 ## Routes and steps
 
@@ -75,29 +76,33 @@ step k.
    computed on the union of the FFT grid and the bank's `fbin` and read at the FFT grid, so it
    starts at the bank's first frequency (15 Hz), as the bank waveforms do.
 2. cogwheel's relative binning. The `Posterior.json` likelihood (cogwheel
-   `RelativeBinningLikelihood` with the bank's `fbin` and the run's `par_dic_0`), its
+   `RelativeBinningLikelihood` with the gridded `fbin` and the run's `par_dic_0`), its
    `_get_dh_hh_no_asd_drift` divided by `asd_drift`² and summed over detectors, at the sample's
-   standardized parameters. The waveform is computed fresh at `fbin`.
+   standardized parameters. The waveform is computed fresh at the gridded `fbin`.
 3. dot-PE's relative binning on a fresh waveform. dot-PE's arithmetic, with the summary weights
-   of `IntrinsicSampleProcessor.get_summary` (called by `CoherentLikelihoodProcessor`) and
-   `LikelihoodCalculator.get_dh_hh_ieo`, on inputs built from the sample's standardized
-   parameters: the harmonic modes of the waveform computed fresh at `fbin` as the bank computes
-   them (`waveform_banks.get_waveform`: the sample's intrinsic parameters, with `l1`, `l2`,
-   `f_ref`, `d_luminosity` and `phi_ref` from `config.DEFAULT_PARAMS_DICT`), with no linear-free
-   time shift; the response and time shift of `ExtrinsicSampleProcessor.get_components` for
-   `lat` = `dec`, `lon` from `ra` (`skyloc_angles.ra_to_lon` at the GMST of `tgps`), `psi` and the
-   sample's `t_geocenter`; the phase index o, whose phase 2π o / `n_phi` is the sample's
-   `phi_ref`.
-4. dot-PE's evaluation from (i, e, o). The same arithmetic on the run's own inputs: the stored
-   bank waveform of template i (`load_amp_and_phase`, which applies its linear-free time shift),
-   the response and time shift of extrinsic sample e from the run's `extrinsic_samples.feather`,
-   and phase index o (the route of `../../rb-reference-time/coherent/run_rows.py`).
-5. Stored. The sample's `d_h_1Mpc` and `h_h_1Mpc` in `samples.feather`, computed by the GPU
+   of `IntrinsicSampleProcessor.get_summary` (called by `CoherentLikelihoodProcessor`, built at
+   the gridded `fbin` of its `LinearFree` object) and `LikelihoodCalculator.get_dh_hh_ieo`, on
+   inputs built from the sample's standardized parameters: the harmonic modes of the waveform
+   computed fresh at the gridded `fbin` as the bank computes them (`waveform_banks.get_waveform`:
+   the sample's intrinsic parameters, with `l1`, `l2`, `f_ref`, `d_luminosity` and `phi_ref` from
+   `config.DEFAULT_PARAMS_DICT`), with no linear-free time shift; the response and time shift of
+   `ExtrinsicSampleProcessor.get_components` for `lat` = `dec`, `lon` from `ra`
+   (`skyloc_angles.ra_to_lon` at the GMST of `tgps`), `psi` and the sample's `t_geocenter`; the
+   phase index o, whose phase 2π o / `n_phi` is the sample's `phi_ref`.
+4. Waveform at the bank's frequencies. As route 3, but the harmonic modes are computed at the
+   bank's `fbin` (`bank_config.json`), as the stored bank waveforms are, and used in place of
+   their values at the gridded `fbin`.
+5. dot-PE's evaluation from (i, e, o). The same arithmetic on the run's own inputs: the stored
+   bank waveform of template i (`load_amp_and_phase`, which applies its linear-free time shift
+   from the run's cache), the response and time shift of extrinsic sample e from the run's
+   `extrinsic_samples.feather`, and phase index o (the route of
+   `../../rb-reference-time/coherent/run_rows.py`).
+6. Stored. The sample's `d_h_1Mpc` and `h_h_1Mpc` in `samples.feather`, computed by the GPU
    kernel in the run.
 
 Steps:
 1. the start frequency of the waveform, 20 Hz to 15 Hz (route 0 to route 1);
-2. relative binning with the bank's `fbin` and the run's `par_dic_0`, against the FFT-grid inner
+2. relative binning with the gridded `fbin` and the run's `par_dic_0`, against the FFT-grid inner
    products of the same 15 Hz waveform (route 1 to route 2);
 3. dot-PE's evaluation arithmetic against cogwheel's, on the same fresh waveform and the same
    parameters (route 2 to route 3): dot-PE's summary weights and their sums over `fbin`, its
@@ -105,17 +110,22 @@ Steps:
    (`compute_detector_responses`, `compute_extrinsic_timeshift` and the `tcoarse` factor of
    `get_components`), and its rotation of the harmonic modes to phase index o. A mismatch of the
    phase or sky conventions between dot-PE and cogwheel would appear at this step;
-4. the run's representation of the sample, (i, e, o) with the stored bank waveform and its
-   linear-free time shift, against the sample's standardized parameters with a fresh waveform
-   (route 3 to route 4). It contains the stored against the fresh waveform, and the time mapping
-   of `inference.standardize_samples`, `t_geocenter` = `t_geocenter_linfree` minus the cached
-   linear-free time shift of template i; the stored waveform carries the same time shift with
-   the opposite sign, so the two enter together. Confounder 2 checks the time shift on its own;
-5. the GPU kernel and the storage of its output, against dot-PE's CPU evaluation (route 4 to
-   route 5).
+4. the frequencies at which the waveform is evaluated: the bank's `fbin` against the gridded
+   `fbin` at which the summary weights, the reference waveform and the time shifts are evaluated
+   (route 3 to route 4). In the three runs the two differ by up to 0.0021 Hz per frequency
+   (confounder 8);
+5. the run's representation of the sample, (i, e, o) with the stored bank waveform and its
+   linear-free time shift, against the sample's standardized parameters with a fresh waveform at
+   the same frequencies (route 4 to route 5). It contains the stored against the fresh waveform,
+   and the time mapping of `inference.standardize_samples`, `t_geocenter` =
+   `t_geocenter_linfree` minus the cached linear-free time shift of template i; the stored
+   waveform carries the same time shift with the opposite sign, so the two enter together.
+   Confounder 2 checks the time shift on its own;
+6. the GPU kernel and the storage of its output, against dot-PE's CPU evaluation (route 5 to
+   route 6).
 
-The recorded `lnl` is lnL from route 5 at D (`dot_pe/inference.py`, `standardize_samples`), so the
-request's "exact minus recorded" is minus Δ_5 (defined below). That equality holds by
+The recorded `lnl` is lnL from route 6 at D (`dot_pe/inference.py`, `standardize_samples`), so the
+request's "exact minus recorded" is minus Δ_6 (defined below). That equality holds by
 construction; it is checked, not shown (confounder 5).
 
 ## Measure
@@ -139,11 +149,11 @@ construction; it is checked, not shown (confounder 5).
 
 ### Change at a step
 
-    c_k = lnL_k − lnL_(k−1),   k = 1, ..., 5
-    c_2..5 = lnL_5 − lnL_1
+    c_k = lnL_k − lnL_(k−1),   k = 1, ..., 6
+    c_2..6 = lnL_6 − lnL_1
 
 - c_k: the change of the log-likelihood at step k, in nats.
-- c_2..5: the change over steps 2 to 5 together, the departure of the recorded value from the
+- c_2..6: the change over steps 2 to 6 together, the departure of the recorded value from the
   exact value of the 15 Hz waveform, in nats.
 
 A change departs on a run if its absolute value exceeds 0.5 nat on more than 20 of the run's 200
@@ -155,7 +165,7 @@ few samples from counting as the source of a shift of the bulk of the posterior.
 
 - (d|h), (h|h): the noise-weighted inner products of the dot-PE paper (arXiv:2507.16022, sec. II),
   at 1 Mpc; columns `d_h_1Mpc`, `h_h_1Mpc`.
-- lnL, Δ_k, c_k, c_2..5: defined under "Measure".
+- lnL, Δ_k, c_k, c_2..6: defined under "Measure".
 - route k, step k: defined under "Routes and steps".
 - departs: defined under "Change at a step".
 - exact value: route 0; the likelihood of the run's `Posterior.json` object evaluated by FFT-grid
@@ -166,8 +176,12 @@ few samples from counting as the source of a shift of the bulk of the posterior.
   `IntrinsicSampleProcessor.get_summary`).
 - reference waveform: the waveform at `par_dic_0`, from which the summary weights are built.
 - `par_dic_0`: the reference parameters of the run's likelihood (`Posterior.json`).
-- `fbin`: the relative-binning frequencies of the bank (`bank_config.json`, 378 frequencies from
-  15 to 1600 Hz in the three runs).
+- bank's `fbin`: the relative-binning frequencies of the bank (`bank_config.json`, 378
+  frequencies from 15 to 1600 Hz in the three runs), at which the bank waveforms are computed.
+- gridded `fbin`: the bank's `fbin` with each frequency rounded to the nearest frequency of the
+  event data's FFT grid by cogwheel's `BaseRelativeBinning.fbin` setter
+  (`likelihood/relative_binning.py`), as it is in `Posterior.json` and in dot-PE's `LinearFree`
+  object.
 - FFT grid: `event_data.frequencies` within `event_data.fslice`, from f_min to f_max of the event
   data.
 - f_min: the lowest frequency of the event data used in the likelihood (20 Hz for the three runs).
@@ -203,7 +217,7 @@ few samples from counting as the source of a shift of the bulk of the posterior.
 ## Figure chain
 
 1. Control run: does any step change the log-likelihood by more than 0.5 nat? c_k against the step
-   k = 1, ..., 5, and c_2..5 in a sixth column, one point per posterior sample, with ±0.5 nat
+   k = 1, ..., 6, and c_2..6 in a seventh column, one point per posterior sample, with ±0.5 nat
    marked. The caption gives, per column, the number of samples with absolute value above 0.5 nat
    and the median absolute value, and the median recorded `lnl` of the run.
 2. GW230529_181500 run_2 and GW230518_125908 run_3: at which step does the log-likelihood depart
@@ -211,11 +225,11 @@ few samples from counting as the source of a shift of the bulk of the posterior.
 
 ## Confounders and how each is fixed
 
-1. `asd_drift`: routes 0 to 4 use the `asd_drift` of the `Posterior.json` likelihood as loaded.
-   The script requires the `asd_drift` of the `LinearFree` object of routes 3 and 4 to equal it
-   (relative 1e-6) and stops otherwise. Route 5 is what the run computed; the run computed its
+1. `asd_drift`: routes 0 to 5 use the `asd_drift` of the `Posterior.json` likelihood as loaded.
+   The script requires the `asd_drift` of the `LinearFree` object of routes 3 to 5 to equal it
+   (relative 1e-6) and stops otherwise. Route 6 is what the run computed; the run computed its
    `asd_drift` from the same `par_dic_0` by the same deterministic function.
-2. The linear-free time shift of step 4: the script recomputes, with cf980d7, the linear-free time
+2. The linear-free time shift of step 5: the script recomputes, with cf980d7, the linear-free time
    shift of template i from its stored waveform
    (`get_relative_linfree_dt_from_waveform` on `_load_amp_and_phase`) and records it against the
    sample's `t_geocenter_linfree` minus `t_geocenter`, which `standardize_samples` built from the
@@ -226,7 +240,7 @@ few samples from counting as the source of a shift of the bulk of the posterior.
    if a sample's `l1`, `l2` or `f_ref` differs from the defaults, or if `t_geocenter_linfree`
    minus `t_geocenter` differs from the cached time shift by more than 1e-9 s. A recomputed time
    shift that differs from the cached one by more than 1e-7 s (a phase of 1e-3 rad at 1600 Hz)
-   does not stop the script: it is a possible cause at step 4, and the report names it if present.
+   does not stop the script: it is a possible cause at step 5, and the report names it if present.
    The values are a row in `../progress.md`.
 3. Waveform convergence: the exact value depends on IMRPhenomXODE's integration settings
    (`../../rb-heavy-templates/README.md`). They are held fixed: all routes use the waveform
@@ -241,7 +255,7 @@ few samples from counting as the source of a shift of the bulk of the posterior.
    The script writes its output and then exits with an error if not; the result is a row in
    `../progress.md`. The script also stops if route 0 computed from the harmonic modes differs
    from route 0 computed directly (`_get_h_f` without modes) by more than 1e-9 relative.
-5. Recording: the recorded `lnl` must equal lnL of route 5 at D to 1e-6 nat. The script stops
+5. Recording: the recorded `lnl` must equal lnL of route 6 at D to 1e-6 nat. The script stops
    otherwise; a row in `../progress.md`, not a figure.
 6. The control differs from the runs under test in three known ways:
    1. its waveform depends more on the start frequency: in o4b-pe-paper
@@ -254,6 +268,10 @@ few samples from counting as the source of a shift of the bulk of the posterior.
 7. SNR in general: c_k in nats grows with the SNR at a fixed relative error. The threshold is in
    nats because the question is about nats of the posterior; the captions give each run's median
    recorded `lnl`.
+8. Gridded against bank frequencies: the script requires the gridded `fbin` of `Posterior.json`
+   and of the `LinearFree` object to be equal, and records the largest difference between the
+   bank's `fbin` and the gridded `fbin` per run. Step 4 measures the effect of that difference;
+   routes 2 and 3 use the gridded `fbin` throughout, so steps 2 and 3 do not contain it.
 
 ## Test code
 
@@ -261,3 +279,15 @@ few samples from counting as the source of a shift of the bulk of the posterior.
 of this worktree (cf980d7) on `sys.path` before the env's. It writes `samples_<event>_<run>.json`
 with every route's (d|h), (h|h) and lnL per sample, the checks, and the values of E2.
 `figures.py` in this folder makes the figures from those files.
+
+## Note, 2026-12-12 (before any value)
+
+The timing pilot (LSF job 552535) stopped at the script's check that the bank's `fbin` equals the
+`fbin` of `Posterior.json`, before any route was computed. On all three runs the two differ by up
+to 0.0021 Hz: cogwheel rounds `fbin` to the FFT grid when a relative-binning likelihood is built,
+so dot-PE's summary weights, reference waveform and time shifts use the gridded `fbin`, while the
+bank waveforms are computed at the bank's `fbin`. Route 3 put that difference inside step 4 (then
+"representation"), mixed with the time mapping. Route 4 is inserted (waveform at the bank's
+frequencies), so the difference is its own step; former routes 4 and 5 are now 5 and 6, and the
+prediction's list of computation steps becomes 2, 3, 4 and 6 (representation: step 5). Nothing
+else changes.

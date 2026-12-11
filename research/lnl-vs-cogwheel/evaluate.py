@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""E1 and E2: dot-PE's log-likelihood of posterior samples along five routes, and the
+"""E1 and E2: dot-PE's log-likelihood of posterior samples along seven routes (0 to 6), and the
 log-likelihood marginalized over distance and phase, exact and dot-PE's.
 
 For each of 200 posterior samples of one run (`steps/design.md`, "Runs, samples and what is held
@@ -8,14 +8,15 @@ fixed"), (d|h) and (h|h) at 1 Mpc from:
    event's f_min;
 1. the same with the waveform computed from the bank's first frequency (union of the FFT grid and
    `fbin`);
-2. cogwheel's relative binning of the `Posterior.json` likelihood;
-3. dot-PE's relative-binning arithmetic (`get_dh_hh_ieo`) on a fresh waveform and the sample's
-   standardized parameters, with the dot-PE of `--dotpe`;
-4. dot-PE's CPU evaluation from (i, e, o): stored bank waveform with the run's cached
+2. cogwheel's relative binning of the `Posterior.json` likelihood (gridded `fbin`);
+3. dot-PE's relative-binning arithmetic (`get_dh_hh_ieo`) on a fresh waveform at the gridded
+   `fbin` and the sample's standardized parameters, with the dot-PE of `--dotpe`;
+4. the same with the fresh waveform computed at the bank's `fbin`;
+5. dot-PE's CPU evaluation from (i, e, o): stored bank waveform with the run's cached
    linear-free time shift, extrinsic sample e;
-5. the stored `d_h_1Mpc`, `h_h_1Mpc`.
+6. the stored `d_h_1Mpc`, `h_h_1Mpc`.
 For E2, ln L̄ over the `n_phi` phases from route 0 (modes rotated), the run's value from the
-stored columns, and route 4 as a check (`weights/design.md`).
+stored columns, and route 5 as a check (`weights/design.md`).
 
 Writes `<out>/samples_<event>_<run>.json`. The analysis repos are only read.
 """
@@ -130,10 +131,12 @@ def main_job(dotpe: Path, event: str, run: str, out: Path, n: int) -> int:
         if bid not in clps:
             bf = folders[bank_index(bid)]
             cfg = json.loads((bf / "bank_config.json").read_text())
-            fbin = np.array(cfg["fbin"])
-            if not np.array_equal(fbin, np.asarray(lk.fbin)):
-                raise SystemExit(f"bank fbin differs from Posterior.json fbin ({bid})")
+            fbin = np.array(cfg["fbin"])  # the bank's fbin
             lf = LinearFree(ed, waveform_generator_from_config(ed, cfg), par0, fbin)
+            if not np.array_equal(np.asarray(lf.fbin), np.asarray(lk.fbin)):
+                raise SystemExit(f"gridded fbin of LinearFree and Posterior.json differ ({bid})")
+            result.setdefault("max_abs_bank_minus_gridded_fbin", {})[bid] = float(
+                np.max(np.abs(fbin - np.asarray(lf.fbin))))  # fmt: skip
             clp = CoherentLikelihoodProcessor(
                 bf / "intrinsic_sample_bank.feather", bf / "waveforms", n_phi,
                 np.array(cfg["m_arr"]), lf, size_limit=int(kw["size_limit"]))  # fmt: skip
@@ -144,13 +147,13 @@ def main_job(dotpe: Path, event: str, run: str, out: Path, n: int) -> int:
                 cache_file = rd / "intrinsic_sample_processor_cache.json"
             cache = {int(k): float(v) for k, v in json.loads(cache_file.read_text()).items()}
             isp = clp.intrinsic_sample_processor
-            isp.cached_dt_linfree_relative = dict(cache)  # route 4 uses the run's time shifts
+            isp.cached_dt_linfree_relative = dict(cache)  # route 5 uses the run's time shifts
             isp.use_cached_dt, isp.update_cached_dt = True, False
             grid15 = np.union1d(fft_f, fbin)
             clps[bid] = (clp, lf, bf, grid15, np.searchsorted(grid15, fft_f), cfg["approximant"],
-                         cache, float(summ["per_bank_results"][bid]["N_k"]))  # fmt: skip
+                         cache, float(summ["per_bank_results"][bid]["N_k"]), fbin)  # fmt: skip
             banks[bid] = pd.read_feather(bf / "intrinsic_sample_bank.feather")
-        clp, lf, bf, grid15, at_fft, approximant, cache, N_k = clps[bid]
+        clp, lf, bf, grid15, at_fft, approximant, cache, N_k, fbin_bank = clps[bid]
         isp = clp.intrinsic_sample_processor
         i, e, o = int(row["i"]), int(row["e"]), int(row["o"])
         par = {k: float(row[k]) for k in WF_PARAMS} | {"d_luminosity": 1.0}
@@ -198,7 +201,14 @@ def main_job(dotpe: Path, event: str, run: str, out: Path, n: int) -> int:
             clp.hh_weights_dmppb, lf.asd_drift)  # fmt: skip
         dh3, hh3 = float(np.real(dh_f[0, 0, o])), float(np.real(hh_f[0, 0, o]))
 
-        # Route 4: dot-PE's CPU evaluation from (i, e, o), with the run's cached time shift
+        # Route 4: as route 3, with the waveform computed at the bank's fbin
+        amp_b, ph_b = get_waveform(lf.waveform_generator, int_dic, fbin_bank)
+        dh_b, hh_b = clp.likelihood_calculator.get_dh_hh_ieo(
+            clp.dh_weights_dmpb, (amp_b * np.exp(1j * ph_b))[None], resp_f, ts_f,
+            clp.hh_weights_dmppb, lf.asd_drift)  # fmt: skip
+        dh4, hh4 = float(np.real(dh_b[0, 0, o])), float(np.real(hh_b[0, 0, o]))
+
+        # Route 5: dot-PE's CPU evaluation from (i, e, o), with the run's cached time shift
         amp, ph = isp.load_amp_and_phase(clp.waveform_dir, np.array([i]))
         response_dpe, timeshift_dbe = clp.extrinsic_sample_processor.get_components(
             ext.iloc[[e]], lf.fbin, ed.tcoarse)  # fmt: skip
@@ -207,14 +217,14 @@ def main_job(dotpe: Path, event: str, run: str, out: Path, n: int) -> int:
             clp.hh_weights_dmppb, lf.asd_drift)  # fmt: skip
         dh_o_dotpe = np.real(dh_ieo[0, 0, :]).astype(float)
         hh_o_dotpe = np.real(hh_ieo[0, 0, :]).astype(float)
-        dh4, hh4 = float(dh_o_dotpe[o]), float(hh_o_dotpe[o])
+        dh5, hh5 = float(dh_o_dotpe[o]), float(hh_o_dotpe[o])
 
         # Linear-free time shift of template i recomputed now (steps design, confounder 2)
         amp_raw, ph_raw = isp._load_amp_and_phase(clp.waveform_dir, np.array([i]))
         _, dt_now = isp.get_relative_linfree_dt_from_waveform(amp_raw, ph_raw)
 
-        # Route 5: stored
-        dh5, hh5 = float(row["d_h_1Mpc"]), float(row["h_h_1Mpc"])
+        # Route 6: stored
+        dh6, hh6 = float(row["d_h_1Mpc"]), float(row["h_h_1Mpc"])
 
         def lnl(dh: float, hh: float) -> float:
             return dh / D - hh / (2 * D * D)
@@ -242,7 +252,8 @@ def main_job(dotpe: Path, event: str, run: str, out: Path, n: int) -> int:
 
         routes = {k: {"d_h_1Mpc": dh, "h_h_1Mpc": hh, "lnl": lnl(dh, hh)}
                   for k, (dh, hh) in enumerate(((dh0, hh0), (dh1, hh1), (dh2, hh2),
-                                                 (dh3, hh3), (dh4, hh4), (dh5, hh5)))}  # fmt: skip
+                                                 (dh3, hh3), (dh4, hh4), (dh5, hh5),
+                                                 (dh6, hh6)))}  # fmt: skip
         rec = {
             "position": int(p), "bank_id": bid, "i": i, "e": e, "o": o, "d_luminosity": D,
             "mchirp": float(row["mchirp"]), "recorded_lnl": float(row["lnl"]),
@@ -253,7 +264,7 @@ def main_job(dotpe: Path, event: str, run: str, out: Path, n: int) -> int:
                 "phase_o2": int(o2),
                 "rotated_minus_direct_lnl_at_o2": lnl(dh_o_exact[o2], hh_o_exact[o2])
                 - lnl(dh_o2_direct, hh_o2_direct),
-                "recorded_minus_route5_lnl": float(row["lnl"]) - routes[5]["lnl"],
+                "recorded_minus_route6_lnl": float(row["lnl"]) - routes[6]["lnl"],
                 "dt_linfree_cached": cache.get(i),
                 "dt_linfree_now": float(dt_now[0]),
                 "t_linfree_minus_t_geocenter": float(row["t_geocenter_linfree"])
@@ -263,7 +274,7 @@ def main_job(dotpe: Path, event: str, run: str, out: Path, n: int) -> int:
             },
             "lnl_bar_exact": lnl_bar(dh_o_exact, hh_o_exact),
             "lnl_bar_run": float(lnl_bar_run),
-            "lnl_bar_route4": lnl_bar(dh_o_dotpe, hh_o_dotpe),
+            "lnl_bar_route5": lnl_bar(dh_o_dotpe, hh_o_dotpe),
             "ln_phase_marginalized_weight": float(row["ln_phase_marginalized_weight"]),
             "priority_tau": float(row["priority_tau"]),
             "template_rel_diff": template_rel_diff,
@@ -272,8 +283,8 @@ def main_job(dotpe: Path, event: str, run: str, out: Path, n: int) -> int:
         rec["delta_e2"] = rec["lnl_bar_exact"] - rec["lnl_bar_run"]
         result["samples"].append(rec)
         r = routes
-        print(f"{j:3d} i {i:7d} e {e:5d} o {o:3d}  lnL route 0..5 "
-              + " ".join(f"{r[k]['lnl']:8.3f}" for k in range(6))
+        print(f"{j:3d} i {i:7d} e {e:5d} o {o:3d}  lnL route 0..6 "
+              + " ".join(f"{r[k]['lnl']:8.3f}" for k in range(7))
               + f"  recorded {rec['recorded_lnl']:8.3f}  delta_e2 {rec['delta_e2']:+.3f}",
               flush=True)  # fmt: skip
         c = rec["checks"]
@@ -282,8 +293,8 @@ def main_job(dotpe: Path, event: str, run: str, out: Path, n: int) -> int:
         if (abs(c["route0_by_mode_minus_direct_dh"]) > 1e-9 * abs(dh0_direct)
                 or abs(c["route0_by_mode_minus_direct_hh"]) > 1e-9 * abs(hh0_direct)):
             raise SystemExit(f"route 0 by mode differs from direct: {c}")
-        if abs(c["recorded_minus_route5_lnl"]) > 1e-6:
-            raise SystemExit(f"recorded lnl differs from route 5: {c}")
+        if abs(c["recorded_minus_route6_lnl"]) > 1e-6:
+            raise SystemExit(f"recorded lnl differs from route 6: {c}")
         if not all(c["defaults_match"].values()):
             raise SystemExit(f"l1, l2 or f_ref differ from config defaults: {c}")
         if c["dt_linfree_cached"] is None or abs(

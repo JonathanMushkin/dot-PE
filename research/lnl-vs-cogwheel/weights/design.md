@@ -60,6 +60,16 @@ prior, and `par_dic_0` and `asd_drift` of the run's likelihood.
 So ln L̄_run is the log of the sum over the accepted phases of exp(ln L_D), with the run's GPU inner
 products and the GPU's distance-marginalization lookup: the quantity that set the weight.
 
+### Marginalized log-likelihood of a pair, dot-PE's CPU evaluation
+
+    ln L̄_route5(i, e) = ln Σ_o exp( ln L_D((d|h)_o, (h|h)_o) )
+
+- (d|h)_o, (h|h)_o: the inner products at 1 Mpc of the pair at phase o from E1's route 5
+  (dot-PE's CPU evaluation from (i, e, o), `get_dh_hh_ieo`, which returns all `n_phi` phases).
+- o, ln L_D: as for ln L̄_exact.
+
+It splits δ into ln L̄_exact − ln L̄_route5 and ln L̄_route5 − ln L̄_run (confounder 2).
+
 ### δ
 
     δ(i, e) = ln L̄_exact(i, e) − ln L̄_run(i, e)
@@ -73,10 +83,10 @@ posterior-weighted standard deviation over pairs.
 - pair: a bank template and an extrinsic sample, with all `n_phi` phases
   (`o4a-o4b-joint-paper/glossary.md`, line 18).
 - ln L̄_exact, ln L̄_run, ln L_D, ln p, ln π_row, ln L_D,row, ln N_k, W, δ: defined under
-  "Measure"; ln L̄_route4: under "Figure chain", item 1.
+  "Measure", including ln L̄_route5.
 - accepted phases: the phases of a pair whose rows pass the GPU kernel's cut on best-fit
   log-likelihood (`dot_pe_gpu/coherent.py`, `bestfit_of` and the module docstring).
-- (d|h), (h|h), route 0, route 4, exact value, i, e, o, `n_phi`, `par_dic_0`, `asd_drift`, f_min,
+- (d|h), (h|h), route 0, route 5, exact value, i, e, o, `n_phi`, `par_dic_0`, `asd_drift`, f_min,
   harmonic modes, posterior sample, standardized parameters: as in the glossary of E1.
 - distance prior: the prior on luminosity distance of dot-PE's distance marginalization, built
   into cogwheel's `LookupTable` (default arguments, as `inference.postprocess`).
@@ -89,8 +99,8 @@ posterior-weighted standard deviation over pairs.
 
 1. Control run: does δ vary across the posterior samples? Scatter of δ against ln L̄_run, one point
    per posterior sample. The caption gives the standard deviation and the median of δ; the
-   standard deviation of its two parts, ln L̄_exact − ln L̄_route4 and ln L̄_route4 − ln L̄_run
-   (ln L̄_route4: ln L̄_exact's formula with (d|h)_o, (h|h)_o from E1's route 4; confounder 2);
+   standard deviation of its two parts, ln L̄_exact − ln L̄_route5 and ln L̄_route5 − ln L̄_run
+   (ln L̄_route5, dot-PE's CPU value, defined under "Measure"; confounder 2);
    and the number of the 200 samples whose ln p is below their τ (confounder 3).
 2. GW230529_181500 run_2 and GW230518_125908 run_3: does δ vary across the posterior samples? The
    same axes and caption contents, one panel per run.
@@ -106,7 +116,7 @@ posterior-weighted standard deviation over pairs.
    the first extrinsic block, and it sets the best fit of rows with (d|h) ≤ 0 to 0
    (`dot_pe_gpu/coherent.py`). Which phases were accepted is not stored. The difference between
    the two sums is part of δ, since it is part of what set the run's weights. The script also
-   records ln L̄ from E1's route 4 (dot-PE's CPU arithmetic, all `n_phi` phases, cogwheel's
+   records ln L̄ from E1's route 5 (dot-PE's CPU arithmetic, all `n_phi` phases, cogwheel's
    `LookupTable`) and its difference from ln L̄_run, which carries the GPU inner products, the GPU
    lookup and the phase subset together; the standard deviation of each part is in the
    captions.
