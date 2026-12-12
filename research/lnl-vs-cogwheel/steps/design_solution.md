@@ -7,7 +7,7 @@ experiment on 2026-12-12 ("please do the experiment").
 
 ## The fix
 
-Branch `fix/rb-fbin-grid`, from cf980d7 (a10901c). A mixin, `BankFbinMixin`
+Branch `fix/rb-fbin-grid`, from cf980d7 (865f729). A mixin, `BankFbinMixin`
 (`dot_pe/likelihood_calculating.py`), overrides cogwheel's `fbin` setter so that `fbin` is kept as
 given (flattened, required strictly increasing and inside the event data's frequencies) instead of
 rounded to the FFT grid. It is the first base of the two classes whose `fbin` meets bank waveforms:
@@ -21,13 +21,18 @@ rounded to the FFT grid. It is the first base of the two classes whose `fbin` me
 
 The `RelativeBinningLikelihood` objects that dot-PE builds for `Posterior.json` and for vetoing
 are not changed: they evaluate fresh waveforms at their own (gridded) `fbin`, so they are
-consistent, and route 2 of the test is the one of `Posterior.json`. No bank is regenerated.
+consistent, and route 2 of the test is the one of `Posterior.json`. No bank is regenerated. Outside the run path, `evidence_calibration.py` combines a `LinearFree`
+with a rundir's stored `timeshift_dbe.npy`; with a cf980d7 rundir those time shifts are at the
+gridded `fbin`, so it must not be used on cf980d7 rundirs with the fix (a limitation of the
+solution report).
 
 Unit tests (`tests/test_fbin_off_grid.py`): `LinearFree` and the extrinsic likelihood keep an
 off-grid `fbin` (offset 0.37 of the FFT-grid spacing) as given; a (1, n) `fbin` is flattened and a
 non-increasing one rejected; the binned log-likelihood of a chirp-mass-2 injection, with the
 template at that `fbin`, equals the exact value to 0.1 nat. The fix-specific tests must fail on
-cf980d7 and all of `pytest tests --ignore=tests/gpu` must pass on the fix before any GPU run.
+cf980d7 and all of `pytest tests` (tests marked `gpu` skip themselves without CUDA) must pass on the fix before
+any GPU run; the counts are compared with the 107 passed and 9 skipped of `research/progress.md`,
+job 191285.
 
 ## Question
 
