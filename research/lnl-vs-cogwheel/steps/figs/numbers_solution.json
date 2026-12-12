@@ -1,0 +1,176 @@
+{
+ "GW230627_015337 fix_run_2": {
+  "n_samples": 200,
+  "columns": [
+   "step 1",
+   "step 2",
+   "step 3",
+   "step 4",
+   "step 5",
+   "step 6",
+   "steps 2\u20136"
+  ],
+  "n_above_threshold": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "median_abs": [
+   0.007402548708711265,
+   0.18274483470389669,
+   0.1807454168514937,
+   0.0,
+   1.9821300156763755e-10,
+   0.005433545891889935,
+   0.006730179067346853
+  ],
+  "departs": [
+   false,
+   false,
+   false,
+   false,
+   false,
+   false,
+   false
+  ],
+  "steps_departing": [],
+  "step_largest_median_abs": 2,
+  "median_recorded_lnl": 416.841365452069,
+  "median_exact_minus_recorded": -0.004299134099966295,
+  "checks": {
+   "max_abs_recorded_minus_route6": 0.0,
+   "max_abs_dt_now_minus_cached_s": 8.768589095515785e-10,
+   "n_dt_above_1e-7_s": 0,
+   "max_template_rel_diff": 2.253527758319993e-14,
+   "max_extrinsic_abs_diff": 0.0,
+   "cross_eval": null,
+   "max_abs_bank_minus_gridded_fbin": {
+    "bank_0": 0.0020833333335303905
+   },
+   "commit": "865f7293021687dfbc2e17ad1d8f7b43f9079999",
+   "dirty": false
+  }
+ },
+ "GW230529_181500 fix_run_2": {
+  "n_samples": 200,
+  "columns": [
+   "step 1",
+   "step 2",
+   "step 3",
+   "step 4",
+   "step 5",
+   "step 6",
+   "steps 2\u20136"
+  ],
+  "n_above_threshold": [
+   2,
+   92,
+   92,
+   0,
+   0,
+   0,
+   0
+  ],
+  "median_abs": [
+   0.0025753093891012213,
+   0.4799940577238857,
+   0.47677137529757374,
+   0.0,
+   6.441780442401068e-11,
+   4.348688894140196e-05,
+   0.003106678718609146
+  ],
+  "departs": [
+   false,
+   true,
+   true,
+   false,
+   false,
+   false,
+   false
+  ],
+  "steps_departing": [
+   2,
+   3
+  ],
+  "step_largest_median_abs": 2,
+  "median_recorded_lnl": 71.02398309706999,
+  "median_exact_minus_recorded": -0.0010068468880035653,
+  "checks": {
+   "max_abs_recorded_minus_route6": 0.0,
+   "max_abs_dt_now_minus_cached_s": 9.250586407993922e-14,
+   "n_dt_above_1e-7_s": 0,
+   "max_template_rel_diff": 3.790422174885238e-14,
+   "max_extrinsic_abs_diff": 0.0,
+   "cross_eval": null,
+   "max_abs_bank_minus_gridded_fbin": {
+    "bank_0": 0.0020833333335303905
+   },
+   "commit": "865f7293021687dfbc2e17ad1d8f7b43f9079999",
+   "dirty": false
+  }
+ },
+ "GW230518_125908 fix_run_3": {
+  "n_samples": 200,
+  "columns": [
+   "step 1",
+   "step 2",
+   "step 3",
+   "step 4",
+   "step 5",
+   "step 6",
+   "steps 2\u20136"
+  ],
+  "n_above_threshold": [
+   0,
+   99,
+   99,
+   0,
+   0,
+   0,
+   0
+  ],
+  "median_abs": [
+   0.0006729041925623847,
+   0.48930643990485834,
+   0.48896718619850077,
+   0.0,
+   1.0759748647615197e-10,
+   7.332509169089008e-05,
+   0.0004663999497509508
+  ],
+  "departs": [
+   false,
+   true,
+   true,
+   false,
+   false,
+   false,
+   false
+  ],
+  "steps_departing": [
+   2,
+   3
+  ],
+  "step_largest_median_abs": 2,
+  "median_recorded_lnl": 92.91318093103075,
+  "median_exact_minus_recorded": 0.0003083002528043721,
+  "checks": {
+   "max_abs_recorded_minus_route6": 0.0,
+   "max_abs_dt_now_minus_cached_s": 3.918494565283148e-11,
+   "n_dt_above_1e-7_s": 0,
+   "max_template_rel_diff": 4.411937013120305e-15,
+   "max_extrinsic_abs_diff": 0.0,
+   "cross_eval": null,
+   "max_abs_bank_minus_gridded_fbin": {
+    "bank_0": 0.0020833333335303905
+   },
+   "commit": "865f7293021687dfbc2e17ad1d8f7b43f9079999",
+   "dirty": false
+  }
+ }
+}

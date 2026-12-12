@@ -94,6 +94,9 @@ def panel(ax, res: dict, title: str) -> None:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--results", type=Path, default=RESULTS)
+    ap.add_argument("--run-prefix", default="", help="prefix of the run names (solution: fix_)")
+    ap.add_argument("--code", default="cf980d7", help="dot-PE commit named in the titles")
+    ap.add_argument("--suffix", default="", help="suffix of the output files (solution: _solution)")
     a = ap.parse_args()
     import matplotlib
 
@@ -101,28 +104,28 @@ def main() -> int:
     import matplotlib.pyplot as plt
 
     def load(ev: str, run: str) -> dict:
-        return json.loads((a.results / f"samples_{ev}_{run}.json").read_text())
+        return json.loads((a.results / f"samples_{ev}_{a.run_prefix}{run}.json").read_text())
 
     figs = HERE / "figs"
     figs.mkdir(exist_ok=True)
     out = {}
     res = load(*CONTROL)
-    out[" ".join(CONTROL)] = numbers(res)
+    out[f"{CONTROL[0]} {a.run_prefix}{CONTROL[1]}"] = numbers(res)
     fig, ax = plt.subplots(figsize=(8, 4))
-    panel(ax, res, f"{CONTROL[0]} {CONTROL[1]} (control), dot-PE cf980d7")
+    panel(ax, res, f"{CONTROL[0]} {a.run_prefix}{CONTROL[1]} (control), dot-PE {a.code}")
     fig.tight_layout()
-    fig.savefig(figs / "fig1_control.png", dpi=150)
+    fig.savefig(figs / f"fig1_control{a.suffix}.png", dpi=150)
     plt.close(fig)
 
     fig, axes = plt.subplots(1, 2, figsize=(14, 4), sharey=False)
     for ax, (ev, run) in zip(axes, UNDER_TEST):
         res = load(ev, run)
-        out[f"{ev} {run}"] = numbers(res)
-        panel(ax, res, f"{ev} {run}, dot-PE cf980d7")
+        out[f"{ev} {a.run_prefix}{run}"] = numbers(res)
+        panel(ax, res, f"{ev} {a.run_prefix}{run}, dot-PE {a.code}")
     fig.tight_layout()
-    fig.savefig(figs / "fig2_runs.png", dpi=150)
+    fig.savefig(figs / f"fig2_runs{a.suffix}.png", dpi=150)
     plt.close(fig)
-    (figs / "numbers.json").write_text(json.dumps(out, indent=1))
+    (figs / f"numbers{a.suffix}.json").write_text(json.dumps(out, indent=1))
     for k, v in out.items():
         print(k, "departing", v["steps_departing"], "largest median |c_k| step",
               v["step_largest_median_abs"], "n above", v["n_above_threshold"],

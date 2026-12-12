@@ -98,3 +98,10 @@ does not apply to them. The check that `LinearFree`'s `fbin` equals `Posterior.j
 is the gridded one, as before. The recorded largest difference between the bank's and the gridded
 `fbin` is now taken against `Posterior.json`'s `fbin` instead of `LinearFree`'s; on cf980d7 the two
 are equal (checked), so the value is unchanged.
+
+## Note, 2026-12-12 (after the reruns, before the figures)
+
+`figures.py` gains three options, `--run-prefix`, `--code` and `--suffix` (defaults: the problem
+report's run names, cf980d7 and no suffix), so that the solution figures read the reruns'
+`fix_<run>` outputs, name the fix commit and do not overwrite the problem report's figures. What the
+figures show and the caption numbers are unchanged.
