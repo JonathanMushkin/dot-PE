@@ -101,7 +101,10 @@ def test_fbin_is_kept_as_given(problem):
 def test_extrinsic_likelihood_keeps_fbin(problem):
     """The extrinsic likelihood keeps the same `fbin` as `LinearFree`: its `fbin` sets the stored
     extrinsic time shifts (`CoherentExtrinsicSamplesGenerator`, `timeshift_dbe.npy`), which the
-    coherent stage combines with `LinearFree`'s summary weights."""
+    coherent stage combines with `LinearFree`'s summary weights. The stored time shifts are
+    `get_components(..., self.likelihood.fbin, ...)` of that generator
+    (`CoherentExtrinsicSamplesGenerator.draw_extrinsic_samples_from_indices`), so they are at
+    this `fbin`; a change that passes another `fbin` there is not caught by this test."""
     from dot_pe.marginalization import MarginalizationExtrinsicSamplerFreeLikelihood
 
     like, _, fbin = problem
