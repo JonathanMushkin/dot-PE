@@ -98,6 +98,30 @@ def test_fbin_is_kept_as_given(problem):
     assert np.max(np.abs(like.fbin[:-1] / like.event_data.df % 1 - OFFSET)) < 1e-6
 
 
+def test_extrinsic_likelihood_keeps_fbin(problem):
+    """The extrinsic likelihood keeps the same `fbin` as `LinearFree`: its `fbin` sets the stored
+    extrinsic time shifts (`CoherentExtrinsicSamplesGenerator`, `timeshift_dbe.npy`), which the
+    coherent stage combines with `LinearFree`'s summary weights."""
+    from dot_pe.marginalization import MarginalizationExtrinsicSamplerFreeLikelihood
+
+    like, _, fbin = problem
+    marg = MarginalizationExtrinsicSamplerFreeLikelihood(
+        like.event_data, like.waveform_generator, INJECTION, fbin,
+        coherent_score={"min_n_effective_prior": 100},
+    )  # fmt: skip
+    np.testing.assert_array_equal(marg.fbin, fbin)
+    np.testing.assert_array_equal(marg.fbin, like.fbin)
+
+
+def test_fbin_shape_and_order_checked(problem):
+    """A (1, n) `fbin` is flattened; a non-increasing one is rejected."""
+    like, _, fbin = problem
+    flat = LinearFree(like.event_data, like.waveform_generator, INJECTION, fbin[None, :])
+    np.testing.assert_array_equal(flat.fbin, fbin)
+    with pytest.raises(ValueError):
+        LinearFree(like.event_data, like.waveform_generator, INJECTION, fbin[::-1])
+
+
 def test_binned_lnl_matches_exact_off_grid(problem):
     """With the template at the same (off-grid) `fbin` as the summary weights, the binned
     log-likelihood of a chirp-mass-2 signal equals the exact one."""

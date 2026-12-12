@@ -153,16 +153,15 @@ def pick_top_values(x, frac):
     return inds
 
 
-class LinearFree(BaseLinearFree):
+class BankFbinMixin:
     """
-    Minimal likelihood class for IntrinsicSampleProcessor, namely
-    the relative-binning linear-free timeshift summary data.
+    Keep a relative-binning likelihood's `fbin` as given.
 
-    `fbin` is kept as given. cogwheel's setter rounds it to the FFT grid of the event data,
-    but dot-PE's bank waveforms are computed at the bank's `fbin`; the summary weights, the
-    reference waveform and the extrinsic time shifts must be at the same frequencies. The
-    B-spline basis of relative binning is evaluated on the FFT grid for any knots, so `fbin`
-    need not lie on it.
+    cogwheel's `BaseRelativeBinning.fbin` setter rounds `fbin` to the FFT grid of the event
+    data, but dot-PE's bank waveforms are computed at the bank's `fbin`. Every likelihood whose
+    summary weights, reference waveform or extrinsic time shifts meet bank waveforms must use
+    the bank's frequencies exactly. The B-spline basis of relative binning is evaluated on the
+    FFT grid for any knots, so `fbin` need not lie on it. Put this class first in the bases.
     """
 
     @property
@@ -172,10 +171,24 @@ class LinearFree(BaseLinearFree):
 
     @fbin.setter
     def fbin(self, fbin):
-        self._fbin = np.asarray(fbin, dtype=float)
+        fbin = np.ravel(np.asarray(fbin, dtype=float))
+        frequencies = self.event_data.frequencies
+        if np.any(np.diff(fbin) <= 0):
+            raise ValueError("fbin must be strictly increasing")
+        if fbin[0] < frequencies[0] or fbin[-1] > frequencies[-1]:
+            raise ValueError("fbin must lie within the event data's frequencies")
+        self._fbin = fbin
         self._set_splines()
         self._set_summary()
         self._pn_phase_tol = None
+
+
+class LinearFree(BankFbinMixin, BaseLinearFree):
+    """
+    Minimal likelihood class for IntrinsicSampleProcessor, namely
+    the relative-binning linear-free timeshift summary data. `fbin` is kept as given
+    (`BankFbinMixin`).
+    """
 
     def lnlike_and_metadata(self, par_dic):
         """Not implemented, but needed for instantiation."""

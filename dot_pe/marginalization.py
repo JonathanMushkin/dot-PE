@@ -487,9 +487,13 @@ class MarginalizationInfoSamplerFree(MarginalizationInfoHM):
         self.__post_init__()  # Update derived attributes
 
 
-class MarginalizationExtrinsicSamplerFreeLikelihood(MarginalizedExtrinsicLikelihood):
+class MarginalizationExtrinsicSamplerFreeLikelihood(
+    likelihood_calculating.BankFbinMixin, MarginalizedExtrinsicLikelihood
+):
     """
-    MarginalizedExtrinsicLikelihood for sampler-free methods.
+    MarginalizedExtrinsicLikelihood for sampler-free methods. Its `fbin` is kept as given
+    (`BankFbinMixin`): its summary weights meet bank waveforms in the extrinsic proposal, and
+    its `fbin` sets the stored extrinsic time shifts (`timeshift_dbe.npy`).
     """
 
     def _create_coherent_score(self, sky_dict, m_arr, **kwargs):
