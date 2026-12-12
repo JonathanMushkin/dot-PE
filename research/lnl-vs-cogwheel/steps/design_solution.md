@@ -7,14 +7,27 @@ experiment on 2026-12-12 ("please do the experiment").
 
 ## The fix
 
-Branch `fix/rb-fbin-grid`, from cf980d7. dot-PE's `LinearFree` (`dot_pe/likelihood_calculating.py`)
-overrides cogwheel's `fbin` setter so that `fbin` is kept as given instead of rounded to the FFT
-grid. The summary weights, the reference waveform at `fbin` and the extrinsic time shifts are then
-at the bank's `fbin`, where the bank waveforms are computed. Every dot-PE stage (incoherent and
-coherent, CPU and GPU) builds them from a `LinearFree` object, so the one change covers all of
-them; no bank is regenerated. Unit test: `tests/test_fbin_off_grid.py` (a chirp-mass-2 injection
-with `fbin` offset from the FFT grid by 0.37 of its spacing; the binned log-likelihood must equal
-the exact value to 0.1 nat). It must pass on the fix commit and fail on cf980d7 before any run.
+Branch `fix/rb-fbin-grid`, from cf980d7 (a10901c). A mixin, `BankFbinMixin`
+(`dot_pe/likelihood_calculating.py`), overrides cogwheel's `fbin` setter so that `fbin` is kept as
+given (flattened, required strictly increasing and inside the event data's frequencies) instead of
+rounded to the FFT grid. It is the first base of the two classes whose `fbin` meets bank waveforms:
+1. `LinearFree`: the summary weights and the reference waveform at `fbin` of the incoherent and
+   coherent stages, CPU and GPU, and the frequencies of the extrinsic time shifts that dot-PE
+   computes from it;
+2. `MarginalizationExtrinsicSamplerFreeLikelihood` (`dot_pe/marginalization.py`): its summary
+   weights meet bank waveforms in the extrinsic proposal, and its `fbin` sets the extrinsic time
+   shifts that the run stores (`timeshift_dbe.npy`, `CoherentExtrinsicSamplesGenerator`) and the
+   coherent stage combines with `LinearFree`'s summary weights.
+
+The `RelativeBinningLikelihood` objects that dot-PE builds for `Posterior.json` and for vetoing
+are not changed: they evaluate fresh waveforms at their own (gridded) `fbin`, so they are
+consistent, and route 2 of the test is the one of `Posterior.json`. No bank is regenerated.
+
+Unit tests (`tests/test_fbin_off_grid.py`): `LinearFree` and the extrinsic likelihood keep an
+off-grid `fbin` (offset 0.37 of the FFT-grid spacing) as given; a (1, n) `fbin` is flattened and a
+non-increasing one rejected; the binned log-likelihood of a chirp-mass-2 injection, with the
+template at that `fbin`, equals the exact value to 0.1 nat. The fix-specific tests must fail on
+cf980d7 and all of `pytest tests --ignore=tests/gpu` must pass on the fix before any GPU run.
 
 ## Question
 
@@ -34,7 +47,9 @@ step 4 is zero by construction; it is not part of the prediction. Step 3 then co
 arithmetic at the bank's `fbin` with cogwheel's `RelativeBinningLikelihood` at the gridded `fbin`
 (route 2, unchanged by the fix), so it carries both the arithmetic and the frequency difference
 that step 4 carried in the problem report. Steps 2 and 3 may depart; the answer reports them, but
-only c_2..6 decides the prediction.
+only c_2..6 decides the prediction. On the fix, route 3 is at the bank's `fbin`, not the gridded
+one of `design.md`, and step 6 contains the run's stored extrinsic time shifts as well as the GPU
+kernel (route 5 recomputes the time shifts); the solution report says so.
 
 ## Runs
 
@@ -42,7 +57,12 @@ For each of the problem experiment's three runs, a GPU run of the fix commit wit
 `dot_pe_gpu.run.run` and the run's own `run_kwargs.json` (bank, event data, seed, `n_ext`,
 `n_phi`, `size_limit`, `row_selection`, ...), only `rundir` and `event_dir` changed to
 `artifacts/research/lnl-vs-cogwheel/reruns/<event>/fix_<run>` (`../rerun.py`). The runs are fresh
-end to end: the fix changes the incoherent stage too, so its output is not recycled. The posterior
+end to end: the fix changes the incoherent stage, the extrinsic proposal and the stored time
+shifts, so none of a cf980d7 run's files is recycled (`extrinsic_samples` is null and no
+`inds_path` is set in the three `run_kwargs.json`). A cf980d7 `timeshift_dbe.npy` combined with the
+fixed code would reintroduce the mismatch. This departs from protocol "Data and compute" (reruns
+recycle the incoherent stage and the extrinsic samples), for that reason; a dated row in
+`../progress.md`. The posterior
 samples are therefore other samples than in the problem report; the test draws 200 of them by the
 same rule.
 
@@ -51,7 +71,10 @@ from the original runs' `gpu_timing.json`: stages of about 1.5 to 5 minutes per 
 up to the original residency (72.6 GB for GW230529_181500 run_2). One GPU job runs the three in
 sequence: `short-gpu`, shared, `gmem` 40 GB, 8 cores, 96 GB host memory, `-W 60`
 (protocol "GPU usage", untimed end-to-end runs). It is preceded by a CPU job of the same entry point
-with `--stop-after-setup` on GW230627_015337.
+with `--stop-after-setup` on GW230627_015337. That check stops before the extrinsic and coherent
+stages; the unit test of the extrinsic likelihood's `fbin` covers the stored time shifts, and the
+test's step 6 (route 5, time shifts recomputed at `LinearFree`'s `fbin`, against the stored values)
+measures them on every rerun.
 
 ## Test
 
@@ -67,4 +90,6 @@ repo. Nothing in the routes or the measure changes. The reruns are named `fix_<r
 so the cross_eval check of the problem experiment, which applies to the request's samples only,
 does not apply to them. The check that `LinearFree`'s `fbin` equals `Posterior.json`'s gridded
 `fbin` now accepts either that or the bank's `fbin` (the fix), and records which; on cf980d7 it
-is the gridded one, as before.
+is the gridded one, as before. The recorded largest difference between the bank's and the gridded
+`fbin` is now taken against `Posterior.json`'s `fbin` instead of `LinearFree`'s; on cf980d7 the two
+are equal (checked), so the value is unchanged.
