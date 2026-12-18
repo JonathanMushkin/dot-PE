@@ -2,7 +2,8 @@
 """Perform a single zoom iteration using previous inference samples.
 
 The script does three core operations:
-1. Fit a Gaussian zoomer from previous run
+1. Fit a Gaussian zoomer from previous run, over `--zoom-params` (default mchirp, lnq,
+   chieff)
 2. Create a new bank using the zoomer + conditional sampler
 3. Run inference with the new bank
 """
@@ -27,7 +28,11 @@ from cogwheel import data
 from cogwheel.gw_prior.spin import UniformEffectiveSpinPrior
 from dot_pe import inference, waveform_banks
 from dot_pe.mass_prior import get_mass_prior
-from dot_pe.zoom.conditional_sampling import ConditionalPriorSampler
+from dot_pe.zoom.conditional_sampling import (
+    DEFAULT_ZOOM_PARAMS,
+    ConditionalPriorSampler,
+    sampled_name,
+)
 from dot_pe.zoom.zoom import Zoomer
 from dot_pe.utils import load_intrinsic_samples_from_rundir
 
@@ -37,6 +42,39 @@ from dot_pe.utils import load_intrinsic_samples_from_rundir
 # ============================================================================
 
 
+def ensure_sampled_columns(
+    df: pd.DataFrame, cond_sampler: ConditionalPriorSampler, columns
+) -> pd.DataFrame:
+    """Return `df` with the IntrinsicIASPrior sampled parameters `columns`, computed from
+    the standard parameters (cogwheel's inverse transform) where `df` lacks them, e.g. for
+    cogwheel `samples.feather`. `df` itself is not modified."""
+    missing = [c for c in columns if c not in df]
+    if not missing:
+        return df
+    std = df.reset_index(drop=True).copy()
+    for col, value in (("f_ref", cond_sampler.f_ref), ("l1", 0.0), ("l2", 0.0)):
+        if col not in std:
+            std[col] = value
+    cond_sampler.prior.inverse_transform_samples(std)
+    out = df.copy()
+    for col in missing:
+        out[col] = std[col].to_numpy(float)
+    return out
+
+
+def zoomer_coordinates(df: pd.DataFrame, params) -> np.ndarray:
+    """Columns of `df` for the Zoomer coordinates `params`, shape (n_samples, n_dims);
+    abs_costheta_jn is |costheta_jn|."""
+    return np.column_stack(
+        [
+            np.abs(df["costheta_jn"].to_numpy(float))
+            if p == "abs_costheta_jn"
+            else df[p].to_numpy(float)
+            for p in params
+        ]
+    )
+
+
 def fit_zoomer(
     df: pd.DataFrame,
     weights: np.ndarray,
@@ -44,29 +82,47 @@ def fit_zoomer(
     seed: int,
     n_sig: float = None,
     aligned_spin: bool = False,
+    params=DEFAULT_ZOOM_PARAMS,
 ) -> tuple[Zoomer, ConditionalPriorSampler, dict]:
-    """Fit Gaussian zoomer to weighted samples."""
-    mchirp = df["mchirp"].values
-    lnq = df["lnq"].values
-    chieff = df["chieff"].values
-    data = np.column_stack([mchirp, lnq, chieff])
+    """Fit a Gaussian zoomer to weighted samples over the coordinates `params`
+    (`conditional_sampling.ZOOM_COORDINATES`; default mchirp, lnq, chieff).
 
-    mchirp_range = prior_kwargs["mchirp_range"]
-    q_min = prior_kwargs["q_min"]
-    q_max = prior_kwargs.get("q_max", 1.0)
-    bounds = {
-        0: (mchirp_range[0], mchirp_range[1]),
-        1: (np.log(q_min), np.log(q_max)),
-        2: (-1.0, 1.0),
-    }
-
-    zoomer = Zoomer(engine_seed=seed)
-    zoomer.fit(data, weights, n_sig)
+    Sampled parameters missing from `df` are computed from its standard parameters
+    (`ensure_sampled_columns`). The bounds of each coordinate are its prior range
+    (`ConditionalPriorSampler.coordinate_range`)."""
     cond_sampler = ConditionalPriorSampler(
-        **prior_kwargs, aligned_spin=aligned_spin, seed=seed
+        **prior_kwargs, aligned_spin=aligned_spin, seed=seed, zoom_params=params
     )
+    params = cond_sampler.zoom_params
+    df = ensure_sampled_columns(df, cond_sampler, [sampled_name(p) for p in params])
+    data = zoomer_coordinates(df, params)
+    bounds = {i: cond_sampler.coordinate_range(p) for i, p in enumerate(params)}
+
+    zoomer = Zoomer(engine_seed=seed, params=params)
+    zoomer.fit(data, weights, n_sig)
 
     return zoomer, cond_sampler, bounds
+
+
+def prior_weight_diagnostics(log_prior_weights: np.ndarray) -> dict:
+    """Summary of a bank's `log_prior_weights` (log target over log proposal), to catch
+    weight blow-ups before waveforms are generated: the number of samples, the effective
+    sample size of the weights and its fraction of the samples, the largest weight's
+    share of the total, and quantiles of the log weights."""
+    lw = np.asarray(log_prior_weights, dtype=float)
+    finite = np.isfinite(lw)
+    w = np.exp(lw[finite] - lw[finite].max())
+    n_eff = float(w.sum() ** 2 / np.sum(w**2))
+    return {
+        "n_samples": int(len(lw)),
+        "n_nonfinite": int((~finite).sum()),
+        "n_effective": n_eff,
+        "efficiency": n_eff / max(len(lw), 1),
+        "max_weight_fraction": float(w.max() / w.sum()),
+        "log_weight_quantiles": {
+            str(q): float(np.quantile(lw[finite], q)) for q in (0.0, 0.01, 0.5, 0.99, 1.0)
+        },
+    }
 
 
 def hellinger_distance(xs, ys, logp, logq):
@@ -93,15 +149,39 @@ def draw_from_zoomer(
     n_samples: int,
     seed: int,
 ) -> pd.DataFrame:
-    """Draw samples from zoomer + conditional sampler with importance weights."""
+    """Draw samples from zoomer + conditional sampler with importance weights.
+
+    The Zoomer's coordinates (`zoomer.params`, default mchirp, lnq, chieff) come from its
+    Gaussian truncated to `bounds`; abs_costheta_jn is then given a random sign. The other
+    sampled parameters are drawn uniformly by `cond_sampler`, whose `zoom_params` must equal
+    the Zoomer's coordinates. `log_prior_weights` is the log target prior density minus the
+    log proposal density, both over all sampled parameters."""
+    params = tuple(zoomer.params) if zoomer.params is not None else DEFAULT_ZOOM_PARAMS
+    if tuple(cond_sampler.zoom_params) != params:
+        raise ValueError(
+            f"Zoomer coordinates {params} differ from the conditional sampler's "
+            f"zoom_params {tuple(cond_sampler.zoom_params)}."
+        )
     samples, gaussian_pdfs = zoomer.sample(n_samples, bounds=bounds)
-    mchirp, lnq, chieff = samples.T
 
-    df = cond_sampler.sample_vectorized(mchirp, lnq, chieff)
+    fixed = {}
+    log_fold = 0.0
+    for j, p in enumerate(params):
+        if p == "abs_costheta_jn":
+            # Folded: |costheta_jn| from the Gaussian, sign + or - with probability 1/2,
+            # so the proposal density in costheta_jn is half the Gaussian's at |costheta_jn|
+            sign = np.random.default_rng([0 if seed is None else seed, 1]).choice(
+                [-1.0, 1.0], size=len(samples)
+            )
+            fixed["costheta_jn"] = sign * samples[:, j]
+            log_fold = np.log(0.5)
+        else:
+            fixed[p] = samples[:, j]
 
-    df["mchirp"] = mchirp
-    df["lnq"] = lnq
-    df["chieff"] = chieff
+    df = cond_sampler.sample_given(fixed)
+
+    for name, values in fixed.items():
+        df[name] = values
 
     q_max = getattr(cond_sampler, "q_max", 1.0)
     mass_prior = get_mass_prior(
@@ -113,7 +193,8 @@ def draw_from_zoomer(
 
     # Weight = target prior density / proposal density, both over the
     # parameters the sampler actually drew (cond_sampler.remaining_sampled_params
-    # plus mchirp, lnq, chieff).
+    # plus the Zoomer coordinates). The Gaussian pdfs are normalized over `bounds`
+    # (Zoomer.sample divides by the Gaussian's probability inside them).
     log_target = np.vectorize(mass_prior.lnprior)(
         df["mchirp"].values, df["lnq"].values
     ) + np.vectorize(aligned_spin_prior.lnprior)(
@@ -140,7 +221,7 @@ def draw_from_zoomer(
             cond_sampler.param_range, cond_sampler.remaining_sampled_params
         )
     )
-    log_proposal = np.log(gaussian_pdfs) + log_uniform
+    log_proposal = np.log(gaussian_pdfs) + log_fold + log_uniform
     df["log_prior_weights"] = log_target - log_proposal
 
     return df
@@ -202,6 +283,13 @@ def parse_args() -> argparse.Namespace:
         default=None,
         help="Number of standard deviations for zoomer fitting (default: None)",
     )
+    parser.add_argument(
+        "--zoom-params",
+        default=",".join(DEFAULT_ZOOM_PARAMS),
+        help="Comma-separated Zoomer coordinates (conditional_sampling.ZOOM_COORDINATES), "
+        "e.g. mchirp,lnq,chieff,cumchidiff,cums1r_s1z,abs_costheta_jn "
+        "(default: mchirp,lnq,chieff)",
+    )
     return parser.parse_args()
 
 
@@ -231,7 +319,12 @@ def main() -> None:
     print("Fitting zoomer from previous run...")
     weighted_df = load_intrinsic_samples_from_rundir(prev_run_dir)
     zoomer, cond_sampler, bounds = fit_zoomer(
-        weighted_df, weighted_df["weights"].values, prior_kwargs, args.seed, args.n_sig
+        weighted_df,
+        weighted_df["weights"].values,
+        prior_kwargs,
+        args.seed,
+        args.n_sig,
+        params=tuple(p.strip() for p in args.zoom_params.split(",") if p.strip()),
     )
 
     zoomer.to_json(output_dir / "Zoomer.json")
@@ -243,6 +336,9 @@ def main() -> None:
     bank_output_dir.mkdir(parents=True, exist_ok=True)
 
     new_bank = draw_from_zoomer(zoomer, cond_sampler, bounds, args.n_samples, args.seed)
+    diagnostics = prior_weight_diagnostics(new_bank["log_prior_weights"].values)
+    json.dump(diagnostics, open(output_dir / "bank_weight_diagnostics.json", "w"), indent=2)
+    print(f"Prior-weight diagnostics: {diagnostics}")
 
     samples_path = bank_output_dir / "intrinsic_sample_bank.feather"
     new_bank.to_feather(samples_path)
@@ -326,6 +422,9 @@ def main() -> None:
 
     if prev_zoomer_path is not None:
         prev_zoomer = Zoomer.from_json(prev_zoomer_path)
+        if tuple(prev_zoomer.params or DEFAULT_ZOOM_PARAMS) != tuple(zoomer.params):
+            prev_zoomer_path = None  # different coordinates: no Hellinger distance
+    if prev_zoomer_path is not None:
         xs_old, _ = prev_zoomer.sample(1000, bounds=bounds)
         xs_new, _ = zoomer.sample(1000, bounds=bounds)
         hellinger = hellinger_distance(

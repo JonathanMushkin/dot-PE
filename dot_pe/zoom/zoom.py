@@ -3,7 +3,7 @@
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, Optional, Tuple, Union
+from typing import Dict, Optional, Sequence, Tuple, Union
 
 import numpy as np
 from scipy import linalg, stats
@@ -25,6 +25,9 @@ class Zoomer:
 
     jitter: float = 1e-12
     engine_seed: Optional[int] = None
+    # Names of the coordinates, one per dimension (dot-PE zoom: `ZOOM_COORDINATES`).
+    # None: unnamed; the zoom code reads it as (mchirp, lnq, chieff).
+    params: Optional[Sequence[str]] = None
     mean: Optional[np.ndarray] = field(init=False, default=None)
     cov: Optional[np.ndarray] = field(init=False, default=None)
     bounds: Optional[Bounds] = field(init=False, default=None)
@@ -34,6 +37,8 @@ class Zoomer:
 
     def __post_init__(self) -> None:
         self._rng = np.random.default_rng(self.engine_seed)
+        if self.params is not None:
+            self.params = tuple(self.params)
 
     def fit(
         self,
@@ -101,6 +106,8 @@ class Zoomer:
                 scale = (max_dist / n_sig) ** 2
                 cov = cov * scale
 
+        if self.params is not None and len(self.params) != dim:
+            raise ValueError(f"params {self.params} do not match the {dim} dimensions.")
         self.mean = mean
         self.cov = cov
         self.distribution = stats.multivariate_normal(
@@ -247,6 +254,8 @@ class Zoomer:
             "engine_seed": self.engine_seed,
         }
 
+        if self.params is not None:
+            data["params"] = list(self.params)
         if self.mean is not None:
             data["mean"] = self.mean.tolist()
         if self.cov is not None:
@@ -279,6 +288,7 @@ class Zoomer:
         zoomer = cls(
             jitter=data.get("jitter", 1e-12),
             engine_seed=data.get("engine_seed"),
+            params=data.get("params"),
         )
 
         if "mean" in data:
