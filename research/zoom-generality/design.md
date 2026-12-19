@@ -179,3 +179,7 @@ One row of a bank takes about 0.3 ms, measured: 20 000 rows of C9 in 6.2 s, and 
 - Correctness takes about 3 min.
 
 Everything runs in one LSF job, physics-short, 1 core, about 20 min. The unit tests and the full CPU suite run through LSF before any result.
+
+## Notes
+
+- 2026-12-19, after the results: the report calls the proposal density g instead of q, because q is also the mass ratio (q_min, q_max). It also calls the seed j instead of s, because s_k is a width. The quantities are unchanged.
