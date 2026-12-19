@@ -1,14 +1,29 @@
 """
 Conditional sampling from IntrinsicIASPrior.
 
-This module provides functionality to sample from IntrinsicIASPrior
-conditioned on fixed values of f_ref and of the Zoomer coordinates (default mchirp, lnq,
-chieff; see `ZOOM_COORDINATES`).
+`ConditionalPriorSampler` draws the sampled parameters of cogwheel's IntrinsicIASPrior that a
+Zoomer Gaussian does not cover, uniformly over their prior ranges, given values of the ones it
+does cover (the Zoomer coordinates, `zoom_params`; default mchirp, lnq, chieff).
+
+Zoomer coordinates
+------------------
+Any non-empty subset of the prior's sampled parameters, each at most once, where:
+
+- a periodic parameter of the prior (`periodic_params`: phi_jl_hat, phi12) enters the Gaussian
+  as its offset from a centre angle mu (`angle_offsets`), wrapped to [-w/2, w/2) with w the
+  period. The map from offset to angle is a rotation of the circle (Jacobian 1), so the
+  proposal density of the angle is that of the offset. mu is set by `fit_zoomer` to the
+  weighted circular mean of the fit samples, so that the Gaussian's cut is opposite the
+  posterior;
+- a folded-reflected parameter of the prior (`folded_reflected_params`: costheta_jn) may enter
+  as ``"abs_" + name``: the Gaussian covers |costheta_jn| and the sign is drawn + or - with
+  probability 1/2 (proposal density halved);
+- in aligned-spin mode, only mchirp, lnq, chieff, cumchidiff and costheta_jn are sampled.
 """
 
 import json
 from pathlib import Path
-from typing import Optional, Dict, Union
+from typing import Dict, Optional, Sequence, Union
 
 import numpy as np
 import pandas as pd
@@ -20,68 +35,96 @@ from cogwheel.gw_prior.mass import UniformDetectorFrameMassesPrior
 # ── Zoomer coordinates ──
 
 DEFAULT_ZOOM_PARAMS = ("mchirp", "lnq", "chieff")
-# Coordinates a Zoomer Gaussian may cover. All are IntrinsicIASPrior sampled parameters
-# except "abs_costheta_jn": |costheta_jn|, folded (a random sign is drawn afterwards).
-# phi_jl_hat and phi12 are periodic and are not supported.
-ZOOM_COORDINATES = (
-    "mchirp", "lnq", "chieff", "cumchidiff", "cums1r_s1z", "cums2r_s2z",
-    "costheta_jn", "abs_costheta_jn",
-)  # fmt: skip
-INPLANE_COORDINATES = ("cums1r_s1z", "cums2r_s2z")
+FOLD_PREFIX = "abs_"
+PERIODIC_PARAMS = tuple(IntrinsicIASPrior.periodic_params)
+FOLDED_PARAMS = tuple(IntrinsicIASPrior.folded_reflected_params)
+# Coordinates a Zoomer Gaussian may cover: every IntrinsicIASPrior sampled parameter and
+# the folded form of each folded-reflected one.
+ZOOM_COORDINATES = tuple(IntrinsicIASPrior.sampled_params) + tuple(
+    FOLD_PREFIX + p for p in FOLDED_PARAMS
+)
+# Sampled parameters drawn in aligned-spin mode (the others are set to zero).
+ALIGNED_SPIN_PARAMS = ("mchirp", "lnq", "chieff", "cumchidiff", "costheta_jn")
 
 
 def sampled_name(coordinate: str) -> str:
     """The IntrinsicIASPrior sampled parameter a Zoomer coordinate sets."""
-    return "costheta_jn" if coordinate == "abs_costheta_jn" else coordinate
+    if coordinate.startswith(FOLD_PREFIX) and coordinate[len(FOLD_PREFIX) :] in FOLDED_PARAMS:
+        return coordinate[len(FOLD_PREFIX) :]
+    return coordinate
+
+
+def is_folded(coordinate: str) -> bool:
+    """Whether a Zoomer coordinate is the folded form of a sampled parameter."""
+    return sampled_name(coordinate) != coordinate
 
 
 def validate_zoom_params(zoom_params, aligned_spin: bool = False) -> tuple[str, ...]:
     """Check a list of Zoomer coordinates and return it as a tuple.
 
-    It must contain mchirp, lnq and chieff, only names of `ZOOM_COORDINATES`, each
-    sampled parameter at most once, and no in-plane spin coordinate in aligned-spin mode.
+    It must be non-empty, contain only names of `ZOOM_COORDINATES`, set each sampled
+    parameter at most once and, in aligned-spin mode, only parameters of
+    `ALIGNED_SPIN_PARAMS`.
     """
+    if isinstance(zoom_params, str):
+        raise TypeError("zoom_params must be a sequence of coordinate names, not a string.")
     params = tuple(zoom_params)
+    if not params:
+        raise ValueError("At least one Zoomer coordinate is required.")
     unknown = [p for p in params if p not in ZOOM_COORDINATES]
     if unknown:
         raise ValueError(
-            f"Unsupported Zoomer coordinates {unknown}; supported: {ZOOM_COORDINATES} "
-            "(phi_jl_hat and phi12 are periodic and not supported)."
+            f"Unsupported Zoomer coordinates {unknown}; supported: {ZOOM_COORDINATES}."
         )
-    missing = [p for p in DEFAULT_ZOOM_PARAMS if p not in params]
-    if missing:
-        raise ValueError(f"Zoomer coordinates must include {missing}.")
     names = [sampled_name(p) for p in params]
     if len(set(names)) != len(names):
         raise ValueError(f"Zoomer coordinates set a sampled parameter twice: {params}.")
-    if aligned_spin and any(p in INPLANE_COORDINATES for p in params):
-        raise ValueError("In-plane spin coordinates are not sampled in aligned-spin mode.")
+    if aligned_spin:
+        not_drawn = [p for p in names if p not in ALIGNED_SPIN_PARAMS]
+        if not_drawn:
+            raise ValueError(
+                f"{not_drawn} are not sampled in aligned-spin mode "
+                f"(sampled: {ALIGNED_SPIN_PARAMS})."
+            )
     return params
+
+
+def circular_mean(angles: np.ndarray, weights: np.ndarray, lo: float, hi: float) -> float:
+    """Weighted circular mean of angles of period hi - lo, in [lo, hi)."""
+    period = hi - lo
+    phase = 2 * np.pi * (np.asarray(angles, dtype=float) - lo) / period
+    w = np.asarray(weights, dtype=float)
+    mean_phase = np.arctan2(np.sum(w * np.sin(phase)), np.sum(w * np.cos(phase)))
+    return float(lo + (mean_phase % (2 * np.pi)) * period / (2 * np.pi))
 
 
 class ConditionalPriorSampler:
     """
-    Sample from IntrinsicIASPrior conditioned on fixed parameters.
+    Sample from IntrinsicIASPrior conditioned on the Zoomer coordinates.
 
-    This class allows sampling the remaining parameters (cumchidiff, in-plane spins and
-    orientation) when f_ref, mchirp, lnq, chieff are fixed.
+    The sampled parameters the Zoomer coordinates (`zoom_params`) do not set are drawn
+    uniformly over their prior ranges; see the module docstring for the coordinates.
 
     Parameters
     ----------
     mchirp_range : tuple[float, float]
-        Range of chirp masses (M_sun).
+        Range of detector-frame chirp masses (M_sun).
     q_min : float
-        Minimum mass ratio.
+        Minimum mass ratio m2/m1.
     f_ref : float
         Reference frequency (Hz).
+    q_max : float, optional
+        Maximum mass ratio m2/m1 (default 1).
     aligned_spin : bool, optional
-        If True, only sample costheta_jn (iota) and zero out in-plane spins.
+        If True, in-plane spins are zero and only `ALIGNED_SPIN_PARAMS` are sampled.
         Default is False (precessing mode).
     seed : int, optional
-        Random seed for reproducibility.
+        Seed of the uniform draws. The random engine is re-created from it on every call,
+        so repeated calls with the same inputs return the same draws.
     zoom_params : sequence of str, optional
-        The coordinates fixed by the Zoomer Gaussian (`ZOOM_COORDINATES`); the other
-        sampled parameters are drawn uniformly. Default (mchirp, lnq, chieff).
+        The Zoomer coordinates (`ZOOM_COORDINATES`). Default (mchirp, lnq, chieff).
+    angle_offsets : dict, optional
+        Centre angle mu of each periodic Zoomer coordinate (set by `fit_zoomer`).
     """
 
     def __init__(
@@ -92,7 +135,8 @@ class ConditionalPriorSampler:
         q_max: float = 1.0,
         aligned_spin: bool = False,
         seed: Optional[int] = None,
-        zoom_params=DEFAULT_ZOOM_PARAMS,
+        zoom_params: Sequence[str] = DEFAULT_ZOOM_PARAMS,
+        angle_offsets: Optional[Dict[str, float]] = None,
     ):
         self.mchirp_range = mchirp_range
         self.q_min = q_min
@@ -101,6 +145,10 @@ class ConditionalPriorSampler:
         self.aligned_spin = aligned_spin
         self.seed = seed
         self.zoom_params = validate_zoom_params(zoom_params, aligned_spin)
+        self.angle_offsets = {k: float(v) for k, v in (angle_offsets or {}).items()}
+        unused = set(self.angle_offsets) - set(self.periodic_zoom_params)
+        if unused:
+            raise ValueError(f"angle_offsets for non-periodic Zoomer coordinates: {unused}.")
 
         self.prior = IntrinsicIASPrior(
             mchirp_range=mchirp_range,
@@ -109,6 +157,13 @@ class ConditionalPriorSampler:
         )
 
         self._identify_parameter_mapping()
+        for coordinate in self.zoom_params:
+            if is_folded(coordinate):
+                lo, hi = self.param_range(sampled_name(coordinate))
+                if not np.isclose(lo, -hi):
+                    raise ValueError(
+                        f"{coordinate} needs a range symmetric about 0, got {(lo, hi)}."
+                    )
 
     def _identify_parameter_mapping(self):
         """Identify which subpriors correspond to which standard_params."""
@@ -135,11 +190,18 @@ class ConditionalPriorSampler:
             raise RuntimeError("Could not identify inplane_spin_prior.")
 
     @property
+    def periodic_zoom_params(self) -> list[str]:
+        """The Zoomer coordinates that are periodic parameters of the prior."""
+        return [p for p in self.zoom_params if p in PERIODIC_PARAMS]
+
+    @property
     def remaining_sampled_params(self) -> list[str]:
         """Parameters drawn uniformly over their prior range: the sampled parameters not
         set by the Zoomer coordinates (`zoom_params`).
 
-        The order fixes which column of the uniform draws each parameter takes.
+        The order fixes which column of the uniform draws each parameter takes; mchirp,
+        lnq and chieff come last so that the columns of the other parameters are those of
+        the default coordinates.
         """
         if self.aligned_spin:
             candidates = ["costheta_jn", "cumchidiff"]
@@ -152,13 +214,16 @@ class ConditionalPriorSampler:
                 "cums1r_s1z",
                 "cums2r_s2z",
             ]
+        candidates += list(DEFAULT_ZOOM_PARAMS)
         fixed = {sampled_name(p) for p in self.zoom_params}
         return [p for p in candidates if p not in fixed]
 
     def param_range(self, name: str) -> tuple[float, float]:
-        """Prior range of a sampled parameter."""
-        if name in ("mchirp", "lnq"):
-            return tuple(self.coordinate_range(name))
+        """Prior range of a sampled parameter (lnq with `q_max`)."""
+        if name == "mchirp":
+            return (float(self.mchirp_range[0]), float(self.mchirp_range[1]))
+        if name == "lnq":
+            return (float(np.log(self.q_min)), float(np.log(self.q_max)))
         prior = (
             self.aligned_spin_prior
             if name in ("chieff", "cumchidiff")
@@ -167,239 +232,92 @@ class ConditionalPriorSampler:
         return tuple(float(x) for x in prior.range_dic[name])
 
     def coordinate_range(self, coordinate: str) -> tuple[float, float]:
-        """Bounds of a Zoomer coordinate: its prior range (with `q_max`) or, for
-        abs_costheta_jn, [0, max |costheta_jn|]."""
-        if coordinate == "mchirp":
-            return (float(self.mchirp_range[0]), float(self.mchirp_range[1]))
-        if coordinate == "lnq":
-            return (float(np.log(self.q_min)), float(np.log(self.q_max)))
-        if coordinate == "abs_costheta_jn":
-            lo, hi = self.param_range("costheta_jn")
+        """Bounds of a Zoomer coordinate: the prior range of its sampled parameter;
+        [0, max |range|] for a folded coordinate; [-w/2, w/2] for a periodic one (an
+        offset from its centre angle, w the period)."""
+        lo, hi = self.param_range(sampled_name(coordinate))
+        if is_folded(coordinate):
             return (0.0, float(max(abs(lo), abs(hi))))
-        return self.param_range(coordinate)
+        if coordinate in PERIODIC_PARAMS:
+            return (-(hi - lo) / 2, (hi - lo) / 2)
+        return (lo, hi)
 
-    def _get_fixed_sampled_params(
-        self, mchirp: float, lnq: float, chieff: float
-    ) -> Dict[str, float]:
-        """
-        Convert fixed well-measured parameters to sampled_params.
+    def coordinate_bounds(self) -> dict:
+        """Bounds of the Zoomer coordinates in the form `Zoomer.sample` takes."""
+        return {i: self.coordinate_range(p) for i, p in enumerate(self.zoom_params)}
 
-        Parameters
-        ----------
-        mchirp : float
-            Chirp mass (M_sun).
-        lnq : float
-            Log mass ratio.
-        chieff : float
-            Effective aligned spin.
-
-        Returns
-        -------
-        dict
-            Dictionary with fixed sampled_params values (mchirp, lnq, chieff).
-        """
-        return {
-            "mchirp": mchirp,
-            "lnq": lnq,
-            "chieff": chieff,
-        }
-
-    def sample(
-        self,
-        n_samples: int,
-        mchirp: float,
-        lnq: float,
-        chieff: float,
-        method: str = "qmc",
-    ) -> pd.DataFrame:
-        """
-        Sample remaining parameters conditioned on fixed well-measured values.
-
-        Parameters
-        ----------
-        n_samples : int
-            Number of samples to generate.
-        mchirp : float
-            Fixed chirp mass (M_sun).
-        lnq : float
-            Fixed log mass ratio.
-        chieff : float
-            Fixed effective aligned spin.
-        method : str, optional
-            Sampling method: "qmc" (quasi-Monte Carlo) or "mc" (Monte Carlo).
-            Default is "qmc".
-
-        Returns
-        -------
-        pd.DataFrame
-            DataFrame with all standard parameters. Fixed parameters (mchirp, lnq,
-            chieff, f_ref) are constant across all samples. Sampled parameters
-            (cumchidiff, iota, s1x_n, s1y_n, s2x_n, s2y_n) vary.
-        """
-        if self.zoom_params != DEFAULT_ZOOM_PARAMS:
-            raise NotImplementedError(
-                "sample() fixes mchirp, lnq, chieff only; use sample_given()."
+    def _angle_offset(self, coordinate: str) -> float:
+        if coordinate not in self.angle_offsets:
+            raise ValueError(
+                f"No angle offset for the periodic Zoomer coordinate {coordinate}; "
+                "set angle_offsets (fit_zoomer does)."
             )
-        fixed_sampled = self._get_fixed_sampled_params(mchirp, lnq, chieff)
+        return self.angle_offsets[coordinate]
 
-        remaining_sampled_params = self.remaining_sampled_params
+    def coordinates_from_samples(self, df: pd.DataFrame) -> np.ndarray:
+        """Zoomer coordinates of samples holding the sampled parameters, shape
+        (n_samples, n_coordinates)."""
+        columns = []
+        for p in self.zoom_params:
+            x = df[sampled_name(p)].to_numpy(float)
+            if is_folded(p):
+                x = np.abs(x)
+            elif p in PERIODIC_PARAMS:
+                lo, hi = self.param_range(p)
+                period = hi - lo
+                x = (x - self._angle_offset(p) + period / 2) % period - period / 2
+            columns.append(x)
+        return np.column_stack(columns)
 
+    def samples_from_coordinates(
+        self, coordinates: np.ndarray, rng: Optional[np.random.Generator] = None
+    ) -> tuple[Dict[str, np.ndarray], float]:
+        """Sampled-parameter values of Zoomer coordinates, and the log of the proposal
+        density factor this map adds (log 1/2 per folded coordinate).
+
+        A folded coordinate gets a sign + or - with probability 1/2 from `rng`.
+        """
+        coordinates = np.atleast_2d(np.asarray(coordinates, dtype=float))
+        fixed = {}
+        log_factor = 0.0
+        for j, p in enumerate(self.zoom_params):
+            x = coordinates[:, j]
+            if is_folded(p):
+                rng = rng if rng is not None else np.random.default_rng()
+                x = rng.choice([-1.0, 1.0], size=len(x)) * x
+                log_factor += np.log(0.5)
+            elif p in PERIODIC_PARAMS:
+                lo, hi = self.param_range(p)
+                x = lo + (self._angle_offset(p) - lo + x) % (hi - lo)
+            fixed[sampled_name(p)] = x
+        return fixed, log_factor
+
+    def _uniform_draws(self, n_samples: int, method: str) -> np.ndarray:
+        """Uniform [0, 1) draws, shape (len(remaining_sampled_params), n_samples)."""
+        n_dims = len(self.remaining_sampled_params)
         if method == "qmc":
-            sampler = qmc.Halton(
-                d=len(remaining_sampled_params),
-                scramble=True,
-                seed=self.seed,
-            )
-            u = sampler.random(n_samples).T
-        else:
-            rng = np.random.default_rng(self.seed)
-            u = rng.random((len(remaining_sampled_params), n_samples))
+            sampler = qmc.Halton(d=n_dims, scramble=True, seed=self.seed)
+            return sampler.random(n_samples).T
+        rng = np.random.default_rng(self.seed)
+        return rng.random((n_dims, n_samples))
 
-        samples_list = []
-        for i in range(n_samples):
-            sampled_params = fixed_sampled.copy()
-
-            for j, param_name in enumerate(remaining_sampled_params):
-                param_range = self.param_range(param_name)
-                sampled_params[param_name] = param_range[0] + u[j, i] * (
-                    param_range[1] - param_range[0]
-                )
-
-            if self.aligned_spin:
-                sampled_params["phi_jl_hat"] = 0.0
-                sampled_params["phi12"] = 0.0
-                sampled_params["cums1r_s1z"] = 0.0
-                sampled_params["cums2r_s2z"] = 0.0
-
-            standard_params = self.prior.transform(
-                **sampled_params,
-                f_ref=self.f_ref,
-            )
-
-            if self.aligned_spin:
-                standard_params["s1x_n"] = 0.0
-                standard_params["s1y_n"] = 0.0
-                standard_params["s2x_n"] = 0.0
-                standard_params["s2y_n"] = 0.0
-
-            samples_list.append(standard_params)
-
-        df = pd.DataFrame(samples_list)
-        return df
-
-    def sample_array(
-        self,
-        n_samples: int,
-        mchirp: float,
-        lnq: float,
-        chieff: float,
-        method: str = "qmc",
-    ) -> Dict[str, np.ndarray]:
-        """
-        Sample remaining parameters and return as arrays.
-
-        Parameters
-        ----------
-        n_samples : int
-            Number of samples to generate.
-        mchirp : float
-            Fixed chirp mass (M_sun).
-        lnq : float
-            Fixed log mass ratio.
-        chieff : float
-            Fixed effective aligned spin.
-        method : str, optional
-            Sampling method: "qmc" or "mc". Default is "qmc".
-
-        Returns
-        -------
-        dict
-            Dictionary with parameter names as keys and numpy arrays as values.
-        """
-        df = self.sample(n_samples, mchirp, lnq, chieff, method)
-        return {col: df[col].values for col in df.columns}
-
-    def sample_vectorized(
-        self,
-        mchirp: np.ndarray,
-        lnq: np.ndarray,
-        chieff: np.ndarray,
-        method: str = "mc",
-    ) -> pd.DataFrame:
-        """
-        Sample one sample for each set of fixed parameters (vectorized).
-
-        Parameters
-        ----------
-        mchirp : np.ndarray
-            Array of fixed chirp masses (M_sun).
-        lnq : np.ndarray
-            Array of fixed log mass ratios.
-        chieff : np.ndarray
-            Array of fixed effective aligned spins.
-        method : str, optional
-            Sampling method: "qmc" or "mc". Default is "mc".
-
-        Returns
-        -------
-        pd.DataFrame
-            DataFrame with all standard parameters and sampled parameters, one row per input parameter set.
-            Standard parameters: m1, m2, s1z, s2z, iota, s1x_n, s1y_n, s2x_n, s2y_n, etc.
-            Sampled parameters: mchirp, lnq, chieff, cumchidiff, costheta_jn, phi_jl_hat, phi12, cums1r_s1z, cums2r_s2z.
-        """
-        n_samples = len(mchirp)
-        if len(lnq) != n_samples or len(chieff) != n_samples:
-            raise ValueError("All input arrays must have the same length")
-        return self.sample_given(
-            {"mchirp": mchirp, "lnq": lnq, "chieff": chieff}, method=method
-        )
-
-    def sample_given(
-        self, fixed: Dict[str, np.ndarray], method: str = "mc"
-    ) -> pd.DataFrame:
-        """
-        One sample per row of fixed values: the sampled parameters set by the Zoomer
-        coordinates are given, the others (`remaining_sampled_params`) are drawn uniformly.
-
-        Parameters
-        ----------
-        fixed : dict
-            Arrays of equal length keyed by sampled parameter name, one for each
-            Zoomer coordinate (`sampled_name`); for abs_costheta_jn, the signed
-            costheta_jn.
-        method : str, optional
-            Sampling method: "qmc" or "mc". Default is "mc".
-
-        Returns
-        -------
-        pd.DataFrame
-            Standard and sampled parameters, one row per input row.
-        """
+    def _draw(self, fixed: Dict[str, np.ndarray], method: str) -> list[tuple[dict, dict]]:
+        """(standard, sampled) parameter dicts, one pair per row of `fixed`."""
         expected = {sampled_name(p) for p in self.zoom_params}
         if set(fixed) != expected:
             raise ValueError(
                 f"fixed must hold exactly {sorted(expected)} (zoom_params "
                 f"{self.zoom_params}); got {sorted(fixed)}."
             )
-        fixed = {k: np.asarray(v, dtype=float) for k, v in fixed.items()}
-        n_samples = len(fixed["mchirp"])
+        fixed = {k: np.atleast_1d(np.asarray(v, dtype=float)) for k, v in fixed.items()}
+        n_samples = len(next(iter(fixed.values())))
         if any(len(v) != n_samples for v in fixed.values()):
             raise ValueError("All input arrays must have the same length")
 
         remaining_sampled_params = self.remaining_sampled_params
+        u = self._uniform_draws(n_samples, method)
 
-        if method == "qmc":
-            sampler = qmc.Halton(
-                d=len(remaining_sampled_params),
-                scramble=True,
-                seed=self.seed,
-            )
-            u = sampler.random(n_samples).T
-        else:
-            rng = np.random.default_rng(self.seed)
-            u = rng.random((len(remaining_sampled_params), n_samples))
-
-        samples_list = []
+        rows = []
         for i in range(n_samples):
             sampled_params = {k: v[i] for k, v in fixed.items()}
             for j, param_name in enumerate(remaining_sampled_params):
@@ -425,10 +343,105 @@ class ConditionalPriorSampler:
                 standard_params["s2x_n"] = 0.0
                 standard_params["s2y_n"] = 0.0
 
-            combined_params = {**standard_params, **sampled_params}
-            samples_list.append(combined_params)
+            rows.append((standard_params, sampled_params))
+        return rows
 
-        return pd.DataFrame(samples_list)
+    def sample(
+        self,
+        n_samples: int,
+        mchirp: Optional[float] = None,
+        lnq: Optional[float] = None,
+        chieff: Optional[float] = None,
+        method: str = "qmc",
+        **fixed: float,
+    ) -> pd.DataFrame:
+        """
+        Draw `n_samples` samples at one fixed value of each Zoomer coordinate.
+
+        Parameters
+        ----------
+        n_samples : int
+            Number of samples to generate.
+        mchirp, lnq, chieff : float, optional
+            Fixed values, required when they are Zoomer coordinates.
+        method : str, optional
+            Sampling method: "qmc" (quasi-Monte Carlo) or "mc" (Monte Carlo).
+            Default is "qmc".
+        **fixed : float
+            Fixed values of the other Zoomer coordinates, keyed by sampled parameter
+            (signed costheta_jn for abs_costheta_jn; the angle itself for a periodic one).
+
+        Returns
+        -------
+        pd.DataFrame
+            Standard parameters, one row per sample.
+        """
+        given = {"mchirp": mchirp, "lnq": lnq, "chieff": chieff, **fixed}
+        given = {k: np.full(n_samples, v, dtype=float) for k, v in given.items() if v is not None}
+        return pd.DataFrame([standard for standard, _ in self._draw(given, method)])
+
+    def sample_array(
+        self,
+        n_samples: int,
+        mchirp: Optional[float] = None,
+        lnq: Optional[float] = None,
+        chieff: Optional[float] = None,
+        method: str = "qmc",
+        **fixed: float,
+    ) -> Dict[str, np.ndarray]:
+        """`sample`, returned as a dict of arrays keyed by standard parameter."""
+        df = self.sample(n_samples, mchirp, lnq, chieff, method, **fixed)
+        return {col: df[col].values for col in df.columns}
+
+    def sample_vectorized(
+        self,
+        mchirp: np.ndarray,
+        lnq: np.ndarray,
+        chieff: np.ndarray,
+        method: str = "mc",
+    ) -> pd.DataFrame:
+        """
+        One sample per row of (mchirp, lnq, chieff), for the default Zoomer coordinates;
+        see `sample_given` for any coordinates.
+
+        Returns
+        -------
+        pd.DataFrame
+            Standard parameters (m1, m2, s1z, s2z, iota, s1x_n, ...) and sampled
+            parameters (mchirp, lnq, chieff, cumchidiff, costheta_jn, phi_jl_hat, phi12,
+            cums1r_s1z, cums2r_s2z), one row per input row.
+        """
+        n_samples = len(mchirp)
+        if len(lnq) != n_samples or len(chieff) != n_samples:
+            raise ValueError("All input arrays must have the same length")
+        return self.sample_given(
+            {"mchirp": mchirp, "lnq": lnq, "chieff": chieff}, method=method
+        )
+
+    def sample_given(
+        self, fixed: Dict[str, np.ndarray], method: str = "mc"
+    ) -> pd.DataFrame:
+        """
+        One sample per row of fixed values: the sampled parameters set by the Zoomer
+        coordinates are given, the others (`remaining_sampled_params`) are drawn uniformly.
+
+        Parameters
+        ----------
+        fixed : dict
+            Arrays of equal length keyed by sampled parameter, one for each Zoomer
+            coordinate (`sampled_name`): the signed costheta_jn for abs_costheta_jn, the
+            angle itself for a periodic coordinate.
+        method : str, optional
+            Sampling method: "qmc" or "mc". Default is "mc".
+
+        Returns
+        -------
+        pd.DataFrame
+            Standard and sampled parameters, one row per input row.
+        """
+        return pd.DataFrame(
+            [{**standard, **sampled} for standard, sampled in self._draw(fixed, method)]
+        )
 
     def to_json(self, path: Union[str, Path]) -> None:
         """Save ConditionalPriorSampler state to JSON file.
@@ -447,6 +460,7 @@ class ConditionalPriorSampler:
             "aligned_spin": self.aligned_spin,
             "seed": self.seed,
             "zoom_params": list(self.zoom_params),
+            "angle_offsets": self.angle_offsets,
         }
 
         with open(path, "w", encoding="utf-8") as f:
@@ -454,7 +468,8 @@ class ConditionalPriorSampler:
 
     @classmethod
     def from_json(cls, path: Union[str, Path]) -> "ConditionalPriorSampler":
-        """Load ConditionalPriorSampler state from JSON file.
+        """Load ConditionalPriorSampler state from JSON file (files without
+        `zoom_params` load with the default coordinates).
 
         Parameters
         ----------
@@ -479,93 +494,26 @@ class ConditionalPriorSampler:
             aligned_spin=data.get("aligned_spin", False),
             seed=data.get("seed"),
             zoom_params=tuple(data.get("zoom_params", DEFAULT_ZOOM_PARAMS)),
+            angle_offsets=data.get("angle_offsets"),
         )
 
 
-# ============================================================================
-# Working Examples
-# ============================================================================
+# ── Examples ──
 #
-# Example 1: Basic conditional sampling
-# --------------------------------------
-# from conditioned_sampling import ConditionalPriorSampler
+# from dot_pe.zoom import ConditionalPriorSampler
 #
-# # Create sampler with prior configuration
+# sampler = ConditionalPriorSampler(mchirp_range=(10, 20), q_min=0.3, f_ref=50, seed=42)
+#
+# # 1000 samples at fixed mchirp, lnq, chieff (default coordinates); the other sampled
+# # parameters are uniform over their prior ranges. Standard parameters are returned.
+# samples = sampler.sample(1000, mchirp=15.0, lnq=-0.2, chieff=0.1, method="qmc")
+#
+# # One sample per row of given values, with any Zoomer coordinates:
 # sampler = ConditionalPriorSampler(
-#     mchirp_range=(10, 20),
-#     q_min=0.3,
-#     f_ref=50,
-#     seed=42,
+#     mchirp_range=(10, 20), q_min=0.3, f_ref=50, seed=42,
+#     zoom_params=("mchirp", "lnq", "chieff", "abs_costheta_jn"),
 # )
-#
-# # Sample remaining parameters conditioned on fixed values
-# # Fixed: m1=15, m2=12, s1z=0.5, s2z=-0.3
-# samples = sampler.sample(
-#     n_samples=1000,
-#     m1=15.0,
-#     m2=12.0,
-#     s1z=0.5,
-#     s2z=-0.3,
-#     method="qmc",
+# df = sampler.sample_given(
+#     {"mchirp": [15.0, 16.0], "lnq": [-0.2, -0.1], "chieff": [0.1, 0.0],
+#      "costheta_jn": [0.9, -0.8]}
 # )
-#
-# # Check that fixed parameters are constant
-# print(f"m1 constant: {samples['m1'].nunique() == 1}")
-# print(f"m2 constant: {samples['m2'].nunique() == 1}")
-# print(f"s1z constant: {samples['s1z'].nunique() == 1}")
-# print(f"s2z constant: {samples['s2z'].nunique() == 1}")
-# print(f"f_ref constant: {samples['f_ref'].nunique() == 1}")
-#
-# # Check that sampled parameters vary
-# print(f"iota varies: {samples['iota'].nunique() > 1}")
-# print(f"s1x_n varies: {samples['s1x_n'].nunique() > 1}")
-#
-#
-# Example 2: Using sample_array for array output
-# -----------------------------------------------
-# from conditioned_sampling import ConditionalPriorSampler
-# import numpy as np
-#
-# sampler = ConditionalPriorSampler(
-#     mchirp_range=(10, 20),
-#     q_min=0.3,
-#     f_ref=50,
-# )
-#
-# # Get samples as arrays
-# samples_dict = sampler.sample_array(
-#     n_samples=100,
-#     m1=15.0,
-#     m2=12.0,
-#     s1z=0.5,
-#     s2z=-0.3,
-# )
-#
-# # Access individual parameter arrays
-# iota_samples = samples_dict["iota"]
-# s1x_n_samples = samples_dict["s1x_n"]
-# print(f"iota range: [{iota_samples.min():.3f}, {iota_samples.max():.3f}]")
-#
-#
-# Example 3: Monte Carlo sampling
-# --------------------------------
-# from conditioned_sampling import ConditionalPriorSampler
-#
-# sampler = ConditionalPriorSampler(
-#     mchirp_range=(10, 20),
-#     q_min=0.3,
-#     f_ref=50,
-#     seed=123,
-# )
-#
-# # Use Monte Carlo instead of QMC
-# samples = sampler.sample(
-#     n_samples=1000,
-#     m1=15.0,
-#     m2=12.0,
-#     s1z=0.5,
-#     s2z=-0.3,
-#     method="mc",
-# )
-#
-# print(f"Generated {len(samples)} samples")

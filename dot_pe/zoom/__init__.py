@@ -7,12 +7,14 @@ from dot_pe.zoom.conditional_sampling import (
 )
 from dot_pe.zoom.zoom import Bounds, Zoomer
 from dot_pe.zoom.zoom_iteration import (
+    check_bounds,
     draw_from_zoomer,
     ensure_sampled_columns,
     fit_zoomer,
     hellinger_distance,
     main,
     parse_args,
+    prior_kwargs_from_bank_config,
     prior_weight_diagnostics,
 )
 
@@ -22,11 +24,13 @@ __all__ = [
     "DEFAULT_ZOOM_PARAMS",
     "ZOOM_COORDINATES",
     "Zoomer",
+    "check_bounds",
     "draw_from_zoomer",
     "ensure_sampled_columns",
     "fit_zoomer",
     "hellinger_distance",
     "main",
     "parse_args",
+    "prior_kwargs_from_bank_config",
     "prior_weight_diagnostics",
 ]

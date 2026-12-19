@@ -13,6 +13,7 @@ import json
 import os
 import sys
 from pathlib import Path
+from typing import Optional
 
 import numpy as np
 import pandas as pd
@@ -31,6 +32,7 @@ from dot_pe.mass_prior import get_mass_prior
 from dot_pe.zoom.conditional_sampling import (
     DEFAULT_ZOOM_PARAMS,
     ConditionalPriorSampler,
+    circular_mean,
     sampled_name,
 )
 from dot_pe.zoom.zoom import Zoomer
@@ -62,19 +64,6 @@ def ensure_sampled_columns(
     return out
 
 
-def zoomer_coordinates(df: pd.DataFrame, params) -> np.ndarray:
-    """Columns of `df` for the Zoomer coordinates `params`, shape (n_samples, n_dims);
-    abs_costheta_jn is |costheta_jn|."""
-    return np.column_stack(
-        [
-            np.abs(df["costheta_jn"].to_numpy(float))
-            if p == "abs_costheta_jn"
-            else df[p].to_numpy(float)
-            for p in params
-        ]
-    )
-
-
 def fit_zoomer(
     df: pd.DataFrame,
     weights: np.ndarray,
@@ -85,18 +74,48 @@ def fit_zoomer(
     params=DEFAULT_ZOOM_PARAMS,
 ) -> tuple[Zoomer, ConditionalPriorSampler, dict]:
     """Fit a Gaussian zoomer to weighted samples over the coordinates `params`
-    (`conditional_sampling.ZOOM_COORDINATES`; default mchirp, lnq, chieff).
+    (`conditional_sampling.ZOOM_COORDINATES`, any non-empty subset; default mchirp, lnq,
+    chieff).
 
     Sampled parameters missing from `df` are computed from its standard parameters
-    (`ensure_sampled_columns`). The bounds of each coordinate are its prior range
-    (`ConditionalPriorSampler.coordinate_range`)."""
+    (`ensure_sampled_columns`). A periodic coordinate is centred on the weighted circular
+    mean of the samples (`ConditionalPriorSampler.angle_offsets`). The bounds of each
+    coordinate are its range (`ConditionalPriorSampler.coordinate_range`).
+
+    Returns
+    -------
+    zoomer, cond_sampler, bounds
+        The fitted Zoomer (engine seed `seed`), the conditional sampler (seed `seed`)
+        and the bounds to draw with (`draw_from_zoomer`).
+
+    Raises
+    ------
+    ValueError
+        If a coordinate's weighted standard deviation is below 1e-6 of its range (e.g.
+        in-plane spins of samples from an aligned-spin bank).
+    """
     cond_sampler = ConditionalPriorSampler(
         **prior_kwargs, aligned_spin=aligned_spin, seed=seed, zoom_params=params
     )
     params = cond_sampler.zoom_params
     df = ensure_sampled_columns(df, cond_sampler, [sampled_name(p) for p in params])
-    data = zoomer_coordinates(df, params)
-    bounds = {i: cond_sampler.coordinate_range(p) for i, p in enumerate(params)}
+    weights = np.asarray(weights, dtype=float)
+    cond_sampler.angle_offsets = {
+        p: circular_mean(df[p].to_numpy(float), weights, *cond_sampler.param_range(p))
+        for p in cond_sampler.periodic_zoom_params
+    }
+    data = cond_sampler.coordinates_from_samples(df)
+    bounds = cond_sampler.coordinate_bounds()
+
+    w = weights / weights.sum()
+    for j, p in enumerate(params):
+        lo, hi = bounds[j]
+        mean = np.sum(w * data[:, j])
+        if np.sqrt(np.sum(w * (data[:, j] - mean) ** 2)) < 1e-6 * (hi - lo):
+            raise ValueError(
+                f"Zoomer coordinate {p} has (nearly) no spread in the fit samples; "
+                "remove it from the coordinates."
+            )
 
     zoomer = Zoomer(engine_seed=seed, params=params)
     zoomer.fit(data, weights, n_sig)
@@ -111,6 +130,10 @@ def prior_weight_diagnostics(log_prior_weights: np.ndarray) -> dict:
     share of the total, and quantiles of the log weights."""
     lw = np.asarray(log_prior_weights, dtype=float)
     finite = np.isfinite(lw)
+    if not finite.any():
+        return {"n_samples": int(len(lw)), "n_nonfinite": int(len(lw)),
+                "n_effective": 0.0, "efficiency": 0.0, "max_weight_fraction": float("nan"),
+                "log_weight_quantiles": {}}  # fmt: skip
     w = np.exp(lw[finite] - lw[finite].max())
     n_eff = float(w.sum() ** 2 / np.sum(w**2))
     return {
@@ -123,6 +146,41 @@ def prior_weight_diagnostics(log_prior_weights: np.ndarray) -> dict:
             str(q): float(np.quantile(lw[finite], q)) for q in (0.0, 0.01, 0.5, 0.99, 1.0)
         },
     }
+
+
+def prior_kwargs_from_bank_config(bank_config: dict) -> dict:
+    """ConditionalPriorSampler keyword arguments from a bank_config.json: the chirp-mass
+    range (as `mchirp_range`, `mchirp_min`/`mchirp_max` or `min_mchirp`/`max_mchirp`),
+    `q_min`, `q_max` (default 1) and `f_ref`."""
+    if "mchirp_range" in bank_config:
+        mchirp_range = tuple(bank_config["mchirp_range"])
+    elif "mchirp_min" in bank_config and "mchirp_max" in bank_config:
+        mchirp_range = (bank_config["mchirp_min"], bank_config["mchirp_max"])
+    elif "min_mchirp" in bank_config and "max_mchirp" in bank_config:
+        mchirp_range = (bank_config["min_mchirp"], bank_config["max_mchirp"])
+    else:
+        raise KeyError(
+            "bank_config has no chirp-mass range (mchirp_range, mchirp_min/mchirp_max "
+            "or min_mchirp/max_mchirp)."
+        )
+    missing = [k for k in ("q_min", "f_ref") if k not in bank_config]
+    if missing:
+        raise KeyError(f"bank_config lacks {missing}.")
+    return {
+        "mchirp_range": tuple(float(m) for m in mchirp_range),
+        "q_min": bank_config["q_min"],
+        "q_max": bank_config.get("q_max", 1.0),
+        "f_ref": bank_config["f_ref"],
+    }
+
+
+def is_aligned_spin_approximant(approximant: str) -> bool:
+    """Whether cogwheel's approximant has aligned spins only."""
+    from cogwheel import waveform
+
+    if approximant not in waveform.APPROXIMANTS:
+        raise ValueError(f"Unknown approximant {approximant}.")
+    return bool(waveform.APPROXIMANTS[approximant].aligned_spins)
 
 
 def hellinger_distance(xs, ys, logp, logq):
@@ -142,41 +200,72 @@ def hellinger_distance(xs, ys, logp, logq):
     return float(np.sqrt(1.0 - BC))
 
 
+def check_bounds(bounds: dict, expected: dict, params) -> None:
+    """Raise ValueError unless `bounds` equals `expected` (relative tolerance 1e-9 of each
+    coordinate's width)."""
+    if set(bounds) != set(expected):
+        raise ValueError(
+            f"bounds cover dimensions {sorted(bounds)}, expected {sorted(expected)} "
+            f"for coordinates {params}."
+        )
+    for i, (lo, hi) in expected.items():
+        got = bounds[i]
+        tol = 1e-9 * (hi - lo)
+        if got[0] is None or got[1] is None or abs(got[0] - lo) > tol or abs(got[1] - hi) > tol:
+            raise ValueError(
+                f"bounds of {params[i]} are {tuple(got)}, but must equal its range "
+                f"{(lo, hi)}: other bounds would bias the prior weights."
+            )
+
+
 def draw_from_zoomer(
     zoomer: Zoomer,
     cond_sampler: ConditionalPriorSampler,
-    bounds: dict,
+    bounds: Optional[dict],
     n_samples: int,
-    seed: int,
+    seed: Optional[int],
 ) -> pd.DataFrame:
     """Draw samples from zoomer + conditional sampler with importance weights.
 
-    The Zoomer's coordinates (`zoomer.params`, default mchirp, lnq, chieff) come from its
-    Gaussian truncated to `bounds`; abs_costheta_jn is then given a random sign. The other
-    sampled parameters are drawn uniformly by `cond_sampler`, whose `zoom_params` must equal
-    the Zoomer's coordinates. `log_prior_weights` is the log target prior density minus the
-    log proposal density, both over all sampled parameters."""
+    The Zoomer's coordinates (`zoomer.params`; None means mchirp, lnq, chieff) come from
+    its Gaussian truncated to `bounds`, then are mapped to sampled parameters
+    (`ConditionalPriorSampler.samples_from_coordinates`: a folded coordinate gets a random
+    sign, a periodic one is rotated back by its centre angle). The other sampled
+    parameters are drawn uniformly by `cond_sampler`, whose `zoom_params` must equal the
+    Zoomer's coordinates. `log_prior_weights` is the log target prior density minus the
+    log proposal density, both over all sampled parameters.
+
+    Parameters
+    ----------
+    bounds : dict or None
+        Bounds of the Zoomer coordinates. None: `cond_sampler.coordinate_bounds()`. Given
+        bounds must equal those (relative tolerance 1e-9): narrower bounds would leave part
+        of the prior without proposal, wider ones would draw outside it.
+    seed : int or None
+        Seed of the random signs of folded coordinates only (None: fresh entropy). The
+        Gaussian draws are seeded by `zoomer.engine_seed` and the uniform draws by
+        `cond_sampler.seed`; both engines are re-created on every call, so repeated calls
+        with the same inputs return the same bank.
+    """
     params = tuple(zoomer.params) if zoomer.params is not None else DEFAULT_ZOOM_PARAMS
     if tuple(cond_sampler.zoom_params) != params:
         raise ValueError(
             f"Zoomer coordinates {params} differ from the conditional sampler's "
             f"zoom_params {tuple(cond_sampler.zoom_params)}."
         )
+    if zoomer.mean is not None and len(zoomer.mean) != len(params):
+        raise ValueError(
+            f"Zoomer has {len(zoomer.mean)} dimensions but coordinates {params}."
+        )
+    expected = cond_sampler.coordinate_bounds()
+    if bounds is None:
+        bounds = expected
+    else:
+        check_bounds(bounds, expected, params)
     samples, gaussian_pdfs = zoomer.sample(n_samples, bounds=bounds)
 
-    fixed = {}
-    log_fold = 0.0
-    for j, p in enumerate(params):
-        if p == "abs_costheta_jn":
-            # Folded: |costheta_jn| from the Gaussian, sign + or - with probability 1/2,
-            # so the proposal density in costheta_jn is half the Gaussian's at |costheta_jn|
-            sign = np.random.default_rng([0 if seed is None else seed, 1]).choice(
-                [-1.0, 1.0], size=len(samples)
-            )
-            fixed["costheta_jn"] = sign * samples[:, j]
-            log_fold = np.log(0.5)
-        else:
-            fixed[p] = samples[:, j]
+    sign_rng = np.random.default_rng(None if seed is None else [seed, 1])
+    fixed, log_fold = cond_sampler.samples_from_coordinates(samples, rng=sign_rng)
 
     df = cond_sampler.sample_given(fixed)
 
@@ -242,7 +331,9 @@ def parse_args() -> argparse.Namespace:
         "--n-samples", type=int, default=4096, help="Number of bank samples"
     )
     parser.add_argument(
-        "--approximant", default="IMRPhenomXODE", help="Waveform approximant"
+        "--approximant",
+        default=None,
+        help="Waveform approximant (default: that of the previous run's bank)",
     )
     parser.add_argument(
         "--bank-blocksize", type=int, default=4096, help="Waveform generation blocksize"
@@ -290,6 +381,20 @@ def parse_args() -> argparse.Namespace:
         "e.g. mchirp,lnq,chieff,cumchidiff,cums1r_s1z,abs_costheta_jn "
         "(default: mchirp,lnq,chieff)",
     )
+    spin_mode = parser.add_mutually_exclusive_group()
+    spin_mode.add_argument(
+        "--aligned-spin",
+        dest="aligned_spin",
+        action="store_true",
+        default=None,
+        help="Draw aligned-spin samples (default: from the approximant)",
+    )
+    spin_mode.add_argument(
+        "--precessing",
+        dest="aligned_spin",
+        action="store_false",
+        help="Draw precessing samples (default: from the approximant)",
+    )
     return parser.parse_args()
 
 
@@ -302,19 +407,21 @@ def main() -> None:
     output_dir = Path(args.output_dir).expanduser().resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    run_kwargs = json.load(open(prev_run_dir / "run_kwargs.json"))
+    with open(prev_run_dir / "run_kwargs.json", encoding="utf-8") as f:
+        run_kwargs = json.load(f)
+    if not isinstance(run_kwargs["bank_folder"], (str, os.PathLike)):
+        raise ValueError(
+            "The previous run used several banks; zoom_iteration supports one bank."
+        )
     bank_dir = Path(run_kwargs["bank_folder"])
-    bank_config = json.load(open(bank_dir / "bank_config.json"))
+    with open(bank_dir / "bank_config.json", encoding="utf-8") as f:
+        bank_config = json.load(f)
 
-    mchirp_range = bank_config.get("mchirp_range")
-    if mchirp_range is None:
-        mchirp_range = (bank_config["mchirp_min"], bank_config["mchirp_max"])
-    prior_kwargs = {
-        "mchirp_range": tuple(mchirp_range),
-        "q_min": bank_config.get("q_min"),
-        "q_max": bank_config.get("q_max", 1.0),
-        "f_ref": bank_config.get("f_ref"),
-    }
+    prior_kwargs = prior_kwargs_from_bank_config(bank_config)
+    approximant = args.approximant or bank_config.get("approximant", "IMRPhenomXODE")
+    aligned_spin = args.aligned_spin
+    if aligned_spin is None:
+        aligned_spin = is_aligned_spin_approximant(approximant)
 
     print("Fitting zoomer from previous run...")
     weighted_df = load_intrinsic_samples_from_rundir(prev_run_dir)
@@ -324,6 +431,7 @@ def main() -> None:
         prior_kwargs,
         args.seed,
         args.n_sig,
+        aligned_spin=aligned_spin,
         params=tuple(p.strip() for p in args.zoom_params.split(",") if p.strip()),
     )
 
@@ -337,15 +445,30 @@ def main() -> None:
 
     new_bank = draw_from_zoomer(zoomer, cond_sampler, bounds, args.n_samples, args.seed)
     diagnostics = prior_weight_diagnostics(new_bank["log_prior_weights"].values)
-    json.dump(diagnostics, open(output_dir / "bank_weight_diagnostics.json", "w"), indent=2)
+    with open(output_dir / "bank_weight_diagnostics.json", "w", encoding="utf-8") as f:
+        json.dump(diagnostics, f, indent=2)
     print(f"Prior-weight diagnostics: {diagnostics}")
 
     samples_path = bank_output_dir / "intrinsic_sample_bank.feather"
     new_bank.to_feather(samples_path)
 
     bank_config.setdefault("q_max", 1.0)
-    bank_config.update({"bank_size": len(new_bank)})
-    json.dump(bank_config, open(bank_output_dir / "bank_config.json", "w"), indent=2)
+    bank_config.update(
+        {
+            "bank_size": len(new_bank),
+            "approximant": approximant,
+            "zoom": {
+                "zoom_params": list(cond_sampler.zoom_params),
+                "angle_offsets": cond_sampler.angle_offsets,
+                "aligned_spin": aligned_spin,
+                "n_sig": args.n_sig,
+                "seed": args.seed,
+                "prev_run_dir": str(prev_run_dir),
+            },
+        }
+    )
+    with open(bank_output_dir / "bank_config.json", "w", encoding="utf-8") as f:
+        json.dump(bank_config, f, indent=2)
     print(f"Created bank at {samples_path}")
 
     print("Generating waveforms...")
@@ -356,7 +479,7 @@ def main() -> None:
         waveform_dir=bank_output_dir / "waveforms",
         n_pool=n_pool,
         blocksize=args.bank_blocksize,
-        approximant=args.approximant,
+        approximant=approximant,
     )
     print(f"Generated waveforms in {bank_output_dir / 'waveforms'}")
 
@@ -406,9 +529,11 @@ def main() -> None:
     rundir = inference.run(**inference_kwargs)
     rundir = Path(rundir)
 
-    kwargs = json.load(open(rundir / "run_kwargs.json"))
+    with open(rundir / "run_kwargs.json", encoding="utf-8") as f:
+        kwargs = json.load(f)
     kwargs["prev_run_dir"] = str(prev_run_dir)
-    json.dump(kwargs, open(rundir / "run_kwargs.json", "w"), indent=2)
+    with open(rundir / "run_kwargs.json", "w", encoding="utf-8") as f:
+        json.dump(kwargs, f, indent=2)
 
     prev_zoomer_paths = [
         prev_run_dir.parent / "Zoomer.json",
@@ -422,8 +547,13 @@ def main() -> None:
 
     if prev_zoomer_path is not None:
         prev_zoomer = Zoomer.from_json(prev_zoomer_path)
-        if tuple(prev_zoomer.params or DEFAULT_ZOOM_PARAMS) != tuple(zoomer.params):
-            prev_zoomer_path = None  # different coordinates: no Hellinger distance
+        same_coordinates = tuple(prev_zoomer.params or DEFAULT_ZOOM_PARAMS) == tuple(
+            zoomer.params
+        )
+        if not same_coordinates or cond_sampler.periodic_zoom_params:
+            # Different coordinates, or angle offsets that may differ between the two
+            # fits: no Hellinger distance.
+            prev_zoomer_path = None
     if prev_zoomer_path is not None:
         xs_old, _ = prev_zoomer.sample(1000, bounds=bounds)
         xs_new, _ = zoomer.sample(1000, bounds=bounds)
@@ -432,9 +562,11 @@ def main() -> None:
         )
         summary_path = rundir / "summary_results.json"
         if summary_path.exists():
-            summary = json.load(open(summary_path))
+            with open(summary_path, encoding="utf-8") as f:
+                summary = json.load(f)
             summary["hellinger_distance"] = hellinger
-            json.dump(summary, open(summary_path, "w"), indent=4)
+            with open(summary_path, "w", encoding="utf-8") as f:
+                json.dump(summary, f, indent=4)
 
     print(f"Inference complete. Results in {rundir}")
 

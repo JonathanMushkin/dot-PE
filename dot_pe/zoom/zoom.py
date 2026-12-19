@@ -1,6 +1,7 @@
 """Utilities for fitting and sampling multivariate Gaussian distributions."""
 
 import json
+import warnings
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, Optional, Sequence, Tuple, Union
@@ -25,8 +26,7 @@ class Zoomer:
 
     jitter: float = 1e-12
     engine_seed: Optional[int] = None
-    # Names of the coordinates, one per dimension (dot-PE zoom: `ZOOM_COORDINATES`).
-    # None: unnamed; the zoom code reads it as (mchirp, lnq, chieff).
+    # Optional names of the coordinates, one per dimension. None: unnamed.
     params: Optional[Sequence[str]] = None
     mean: Optional[np.ndarray] = field(init=False, default=None)
     cov: Optional[np.ndarray] = field(init=False, default=None)
@@ -56,8 +56,18 @@ class Zoomer:
             Optional array of probabilistic weights of shape (n_samples,).
             If provided, must be non-negative and same length as samples.
         n_sig:
-            If provided, scales the covariance so all samples lie within ``n_sig``
-            Mahalanobis distance from the mean. Values <= 0 are invalid.
+            If provided, scales the covariance so all samples, whatever their weight,
+            lie within ``n_sig`` Mahalanobis distance from the mean. Values <= 0 are
+            invalid. The largest distance grows with the number of dimensions and with
+            low-weight outliers, so the same ``n_sig`` widens a higher-dimensional fit
+            more.
+
+        Raises
+        ------
+        ValueError
+            If the effective sample size of the weights, (sum w)^2 / sum w^2, is at most
+            the number of dimensions (the covariance would be singular). A warning is
+            issued below 5 times the number of dimensions.
         """
         array = np.asarray(samples, dtype=float)
         if array.ndim == 1:
@@ -70,6 +80,7 @@ class Zoomer:
             )
 
         n_samples = array.shape[0]
+        dim = array.shape[1]
 
         if weights is not None:
             weights = np.asarray(weights, dtype=float)
@@ -84,14 +95,29 @@ class Zoomer:
             if np.sum(weights) == 0:
                 raise ValueError("At least one weight must be positive.")
             weights = weights / np.sum(weights)
+            n_effective = 1.0 / np.sum(weights**2)
             mean = np.average(array, axis=0, weights=weights)
             cov = np.cov(array, rowvar=False, aweights=weights, bias=False)
         else:
+            n_effective = float(n_samples)
             mean = array.mean(axis=0)
             cov = np.cov(array, rowvar=False, bias=False)
 
+        if self.params is not None and len(self.params) != dim:
+            raise ValueError(f"params {self.params} do not match the {dim} dimensions.")
+        if n_effective <= dim:
+            raise ValueError(
+                f"Effective sample size {n_effective:.1f} of the fit samples is at most "
+                f"the number of dimensions {dim}: the covariance would be singular."
+            )
+        if n_effective < 5 * dim:
+            warnings.warn(
+                f"Effective sample size {n_effective:.1f} of the fit samples is below "
+                f"5 x {dim} dimensions; the fitted covariance is noisy.",
+                stacklevel=2,
+            )
+
         cov = np.atleast_2d(cov)
-        dim = mean.shape[0]
 
         if cov.shape != (dim, dim):
             raise ValueError("Covariance matrix shape mismatch with mean dimension.")
@@ -106,8 +132,6 @@ class Zoomer:
                 scale = (max_dist / n_sig) ** 2
                 cov = cov * scale
 
-        if self.params is not None and len(self.params) != dim:
-            raise ValueError(f"params {self.params} do not match the {dim} dimensions.")
         self.mean = mean
         self.cov = cov
         self.distribution = stats.multivariate_normal(
@@ -121,7 +145,15 @@ class Zoomer:
         max_iter: Optional[int] = None,
         batch: Optional[int] = None,
     ) -> Tuple[np.ndarray, np.ndarray]:
-        """Draw samples and return their pdf values."""
+        """Draw samples and return their pdf values.
+
+        Candidates are drawn from the Gaussian (scrambled-Halton QMC seeded by
+        ``engine_seed``, re-created on every call) and those outside ``bounds`` are
+        rejected. With bounds, the pdf values are divided by Z, the Gaussian's probability
+        inside them, so they are the truncated Gaussian's density. With ``max_iter`` None,
+        sampling stops with RuntimeError after 10 x count / (Z x batch) + 10 batches, and
+        at once if count / Z exceeds 1e9 candidates.
+        """
         if count <= 0:
             raise ValueError("count must be positive.")
         if self.distribution is None or self.mean is None or self.cov is None:
@@ -132,6 +164,17 @@ class Zoomer:
         normalized_bounds = self._normalize_bounds(bounds, dim)
         qmc_sampler = self._build_qmc_sampler(dim)
         batch_size = batch or max(count, dim * 2)
+
+        Z = None
+        if normalized_bounds is not None:
+            Z = self._compute_bounded_cdf(normalized_bounds)
+            if not Z > 0 or count / Z > 1e9:
+                raise RuntimeError(
+                    f"The Gaussian's probability inside the bounds is {Z:.3g}; too small "
+                    "to sample by rejection. Check the bounds and the fit."
+                )
+            if max_iter is None:
+                max_iter = int(np.ceil(10 * count / (Z * batch_size))) + 10
 
         samples = []
         pdfs = []
@@ -159,10 +202,8 @@ class Zoomer:
         stacked_samples = np.vstack(samples)[:count]
         stacked_pdfs = np.concatenate(pdfs)[:count]
 
-        if normalized_bounds is not None:
-            Z = self._compute_bounded_cdf(normalized_bounds)
-            if Z > 0:
-                stacked_pdfs = stacked_pdfs / Z
+        if Z is not None:
+            stacked_pdfs = stacked_pdfs / Z
 
         return stacked_samples, stacked_pdfs
 
