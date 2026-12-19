@@ -85,7 +85,7 @@ def main():
     (FIGS / "table2_backward_compat.md").write_text(table_compat() + "\n")
     rows = json.loads((OUT / "efficiency.json").read_text())
     eff = [r["efficiency"] for r in rows if r["efficiency"] is not None]
-    ylim = (10 ** np.floor(np.log10(min(eff))), 1.0)
+    ylim = (10 ** np.floor(np.log10(min(eff))), 1.5)
     figure_efficiency(rows, "P0", FIGS / "fig3_efficiency_P0.png", ylim)
     figure_efficiency(rows, "P1", FIGS / "fig4_efficiency_P1.png", ylim)
     summary = {}
