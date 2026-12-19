@@ -32,7 +32,7 @@ The request carries no hypothesis, so there is no prediction.
 - Zoomer coordinates C: the list of coordinates the Gaussian covers (`zoom_params` in `ConditionalPriorSampler`). Each one is either:
   - a sampled parameter;
   - `abs_costheta_jn` = |costheta_jn|, folded, with the sign drawn + or − with probability 1/2;
-  - a periodic angle (phi_jl_hat, phi12), entered as its offset from a centre angle μ (`angle_offsets`). The offset is wrapped to [−w/2, w/2) with w = 2·3.14159… the period (review.md item 5).
+  - a periodic angle (phi_jl_hat, phi12), entered as its offset from a centre angle μ (`angle_offsets`). The offset is wrapped to [−T/2, T/2), with T = 2·3.14159… rad the period (review.md item 5).
 - Target prior p_target: the package's physical prior over the sampled parameters. It is cogwheel's `UniformDetectorFrameMassesPrior` (or dot-PE's `UniformDetectorFrameMassesPriorWithQMax` when q_max < 1), times `UniformEffectiveSpinPrior`, times `UniformDiskInplaneSpinsIsotropicInclinationPrior`, as in `dot_pe/sample_banks_flexible.py` `DefaultPhysicalPrior`. With q_max = 1, it equals `IntrinsicIASPrior` without its fixed f_ref and zero tides.
 - Proposal q: the product of:
   - the Gaussian over C, truncated to the coordinate ranges (`ConditionalPriorSampler.coordinate_range`);
@@ -70,7 +70,7 @@ For each configuration, the Gaussian is set by hand, not fitted, so that it is b
 - the standard deviation is 0.35 of the range;
 - the correlation between coordinates i and j is 0.3^|i−j|.
 
-The engine seed is 11, the conditional-sampler seed 11 and the sign seed 11. N = 20 000.
+The engine seed is 11, the conditional-sampler seed 11, and the `draw_from_zoomer` seed (which seeds the folded signs) is 11. N = 20 000.
 
 The 14 configurations:
 1. C3, C7, C9 (defined under "Efficiency").
@@ -83,7 +83,7 @@ Pass, for each configuration:
 - D is below its threshold for every compared sampled parameter;
 - the mean prior weight is within 4 standard errors of 1.
 
-There are about 140 KS tests at α = 1e-4, so the expected number of false failures is 0.014. A single exceedance fails the configuration.
+There are about 120 KS tests at α = 1e-4, so the expected number of false failures is 0.014. A single exceedance fails the configuration.
 
 ### Backward compatibility
 
@@ -92,7 +92,7 @@ The downstream rebuild call is run with dot_pe at cf980d7 (`git archive`) and wi
 2. aligned-spin, q_max 1;
 3. precessing, q_max 0.5.
 
-In each case, the Zoomer's mean and covariance come from cf980d7's `fit_zoomer` on the first 3000 reference draws. Its bounds are those of cf980d7's `fit_zoomer`, and the bank has 5000 samples.
+In each case, the Zoomer's mean and covariance come from cf980d7's `fit_zoomer` with equal weights (all ones), seed s and `n_sig` None, on the first 3000 reference draws (with lnq ≤ ln 0.5 for case 3). Its bounds are those of cf980d7's `fit_zoomer`, and the bank has 5000 samples.
 
 Pass:
 - the largest absolute difference over all sampled and standard parameters is exactly 0;
@@ -108,7 +108,7 @@ ln L(x) = −½ Σ_k d_k(x)² / s_k²
 where:
 - d_k is the difference between parameter k and c_k;
 - for costheta_jn, the difference is taken in |costheta_jn|;
-- for phi_jl_hat and phi12, it is the periodic difference wrapped to [−w/2, w/2).
+- for phi_jl_hat and phi12, it is the periodic difference wrapped to [−T/2, T/2).
 
 | k | c_k | s_k |
 |---|---|---|
@@ -123,10 +123,10 @@ where:
 | phi12 | 3.5 | 1.0 |
 
 There are two posteriors:
-- **P1** uses all nine factors. phi_jl_hat is centred 0.2 rad from the seam at 0 and w, so its posterior straddles the seam.
+- **P1** uses all nine factors. phi_jl_hat is centred 0.2 rad from the seam at 0 and T, so its posterior straddles the seam.
 - **P0** uses the first three factors only. It is the control: the case where the coordinates beyond the default three carry no information.
 
-P0 can change how P1 is read. If adding coordinates that the posterior does not constrain costs much efficiency, the extension is not free. A user should then add only coordinates the previous run measured, and the report says so.
+P0 can change how P1 is read. If adding coordinates that the posterior does not constrain costs much efficiency, the extension is not free.
 
 The prior is `mchirp_range` (10, 20), `q_min` 0.2, `q_max` 1, `f_ref` 50 Hz, precessing.
 
