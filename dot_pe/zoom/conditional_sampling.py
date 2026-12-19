@@ -1,24 +1,26 @@
 """
 Conditional sampling from IntrinsicIASPrior.
 
-`ConditionalPriorSampler` draws the sampled parameters of cogwheel's IntrinsicIASPrior that a
-Zoomer Gaussian does not cover, uniformly over their prior ranges, given values of the ones it
-does cover (the Zoomer coordinates, `zoom_params`; default mchirp, lnq, chieff).
+`ConditionalPriorSampler` draws the sampled parameters of cogwheel's IntrinsicIASPrior
+that a Zoomer Gaussian does not cover, uniformly over their prior ranges, given values
+of the ones it does cover (the Zoomer coordinates, `zoom_params`; default mchirp, lnq,
+chieff).
 
 Zoomer coordinates
 ------------------
 Any non-empty subset of the prior's sampled parameters, each at most once, where:
 
-- a periodic parameter of the prior (`periodic_params`: phi_jl_hat, phi12) enters the Gaussian
-  as its offset from a centre angle mu (`angle_offsets`), wrapped to [-w/2, w/2) with w the
-  period. The map from offset to angle is a rotation of the circle (Jacobian 1), so the
-  proposal density of the angle is that of the offset. mu is set by `fit_zoomer` to the
-  weighted circular mean of the fit samples, so that the Gaussian's cut is opposite the
-  posterior;
-- a folded-reflected parameter of the prior (`folded_reflected_params`: costheta_jn) may enter
-  as ``"abs_" + name``: the Gaussian covers |costheta_jn| and the sign is drawn + or - with
-  probability 1/2 (proposal density halved);
-- in aligned-spin mode, only mchirp, lnq, chieff, cumchidiff and costheta_jn are sampled.
+- a periodic parameter of the prior (`periodic_params`: phi_jl_hat, phi12) enters the
+  Gaussian as its offset from a centre angle (`angle_offsets`), wrapped to
+  [-period/2, period/2). The map from offset to angle is a rotation of the circle
+  (Jacobian 1), so the proposal density of the angle is that of the offset.
+  `fit_zoomer` sets the centre angle to the weighted circular mean of the fit samples,
+  so that the Gaussian's cut is opposite the posterior;
+- a folded-reflected parameter of the prior (`folded_reflected_params`: costheta_jn) may
+  enter as ``"abs_" + name``: the Gaussian covers |costheta_jn| and the sign is drawn
+  + or - with probability 1/2 (proposal density halved);
+- in aligned-spin mode, only mchirp, lnq, chieff, cumchidiff and costheta_jn are
+  sampled.
 """
 
 import json
@@ -32,7 +34,7 @@ from scipy.stats import qmc
 from cogwheel.gw_prior import IntrinsicIASPrior
 from cogwheel.gw_prior.mass import UniformDetectorFrameMassesPrior
 
-# ── Zoomer coordinates ──
+# ── Zoomer coordinates ─────────────────────────────────────────────────────────
 
 DEFAULT_ZOOM_PARAMS = ("mchirp", "lnq", "chieff")
 FOLD_PREFIX = "abs_"
@@ -48,26 +50,74 @@ ALIGNED_SPIN_PARAMS = ("mchirp", "lnq", "chieff", "cumchidiff", "costheta_jn")
 
 
 def sampled_name(coordinate: str) -> str:
-    """The IntrinsicIASPrior sampled parameter a Zoomer coordinate sets."""
-    if coordinate.startswith(FOLD_PREFIX) and coordinate[len(FOLD_PREFIX) :] in FOLDED_PARAMS:
+    """
+    The IntrinsicIASPrior sampled parameter a Zoomer coordinate sets.
+
+    Parameters
+    ----------
+    coordinate
+        A name of `ZOOM_COORDINATES`.
+
+    Returns
+    -------
+    str
+        ``"costheta_jn"`` for ``"abs_costheta_jn"``, else `coordinate` itself.
+    """
+    if (
+        coordinate.startswith(FOLD_PREFIX)
+        and coordinate[len(FOLD_PREFIX) :] in FOLDED_PARAMS
+    ):
         return coordinate[len(FOLD_PREFIX) :]
     return coordinate
 
 
 def is_folded(coordinate: str) -> bool:
-    """Whether a Zoomer coordinate is the folded form of a sampled parameter."""
+    """
+    Whether a Zoomer coordinate is the folded form of a sampled parameter.
+
+    Parameters
+    ----------
+    coordinate
+        A name of `ZOOM_COORDINATES`.
+
+    Returns
+    -------
+    bool
+        True for ``"abs_" + name`` with `name` a folded-reflected parameter.
+    """
     return sampled_name(coordinate) != coordinate
 
 
-def validate_zoom_params(zoom_params, aligned_spin: bool = False) -> tuple[str, ...]:
-    """Check a list of Zoomer coordinates and return it as a tuple.
+def validate_zoom_params(
+    zoom_params: Sequence[str], aligned_spin: bool = False
+) -> tuple[str, ...]:
+    """
+    Check a list of Zoomer coordinates.
 
-    It must be non-empty, contain only names of `ZOOM_COORDINATES`, set each sampled
-    parameter at most once and, in aligned-spin mode, only parameters of
-    `ALIGNED_SPIN_PARAMS`.
+    Parameters
+    ----------
+    zoom_params
+        Names of `ZOOM_COORDINATES`: non-empty, each sampled parameter at most once and,
+        in aligned-spin mode, only parameters of `ALIGNED_SPIN_PARAMS`.
+    aligned_spin
+        Whether the samples are aligned-spin.
+
+    Returns
+    -------
+    tuple of str
+        `zoom_params` as a tuple.
+
+    Raises
+    ------
+    TypeError
+        If `zoom_params` is a string.
+    ValueError
+        If the list breaks one of the rules above.
     """
     if isinstance(zoom_params, str):
-        raise TypeError("zoom_params must be a sequence of coordinate names, not a string.")
+        raise TypeError(
+            "zoom_params must be a sequence of coordinate names, not a string."
+        )
     params = tuple(zoom_params)
     if not params:
         raise ValueError("At least one Zoomer coordinate is required.")
@@ -89,8 +139,26 @@ def validate_zoom_params(zoom_params, aligned_spin: bool = False) -> tuple[str, 
     return params
 
 
-def circular_mean(angles: np.ndarray, weights: np.ndarray, lo: float, hi: float) -> float:
-    """Weighted circular mean of angles of period hi - lo, in [lo, hi)."""
+def circular_mean(
+    angles: np.ndarray, weights: np.ndarray, lo: float, hi: float
+) -> float:
+    """
+    Weighted circular mean of angles.
+
+    Parameters
+    ----------
+    angles
+        Angles in [lo, hi), period hi - lo.
+    weights
+        Non-negative weights, one per angle.
+    lo, hi
+        Range of the angles.
+
+    Returns
+    -------
+    float
+        The angle of the weighted mean of the unit vectors, in [lo, hi).
+    """
     period = hi - lo
     phase = 2 * np.pi * (np.asarray(angles, dtype=float) - lo) / period
     w = np.asarray(weights, dtype=float)
@@ -119,12 +187,12 @@ class ConditionalPriorSampler:
         If True, in-plane spins are zero and only `ALIGNED_SPIN_PARAMS` are sampled.
         Default is False (precessing mode).
     seed : int, optional
-        Seed of the uniform draws. The random engine is re-created from it on every call,
-        so repeated calls with the same inputs return the same draws.
+        Seed of the uniform draws. The random engine is re-created from it on every
+        call, so repeated calls with the same inputs return the same draws.
     zoom_params : sequence of str, optional
         The Zoomer coordinates (`ZOOM_COORDINATES`). Default (mchirp, lnq, chieff).
     angle_offsets : dict, optional
-        Centre angle mu of each periodic Zoomer coordinate (set by `fit_zoomer`).
+        Centre angle of each periodic Zoomer coordinate (set by `fit_zoomer`).
     """
 
     def __init__(
@@ -148,7 +216,9 @@ class ConditionalPriorSampler:
         self.angle_offsets = {k: float(v) for k, v in (angle_offsets or {}).items()}
         unused = set(self.angle_offsets) - set(self.periodic_zoom_params)
         if unused:
-            raise ValueError(f"angle_offsets for non-periodic Zoomer coordinates: {unused}.")
+            raise ValueError(
+                f"angle_offsets for non-periodic Zoomer coordinates: {unused}."
+            )
 
         self.prior = IntrinsicIASPrior(
             mchirp_range=mchirp_range,
@@ -196,12 +266,13 @@ class ConditionalPriorSampler:
 
     @property
     def remaining_sampled_params(self) -> list[str]:
-        """Parameters drawn uniformly over their prior range: the sampled parameters not
+        """
+        Parameters drawn uniformly over their prior range: the sampled parameters not
         set by the Zoomer coordinates (`zoom_params`).
 
-        The order fixes which column of the uniform draws each parameter takes; mchirp,
-        lnq and chieff come last so that the columns of the other parameters are those of
-        the default coordinates.
+        The order fixes which column of the uniform draws each parameter takes. mchirp,
+        lnq and chieff come last, so the other parameters keep the columns they have
+        with the default coordinates.
         """
         if self.aligned_spin:
             candidates = ["costheta_jn", "cumchidiff"]
@@ -219,7 +290,19 @@ class ConditionalPriorSampler:
         return [p for p in candidates if p not in fixed]
 
     def param_range(self, name: str) -> tuple[float, float]:
-        """Prior range of a sampled parameter (lnq with `q_max`)."""
+        """
+        Prior range of a sampled parameter.
+
+        Parameters
+        ----------
+        name
+            A sampled parameter of IntrinsicIASPrior.
+
+        Returns
+        -------
+        tuple of float
+            (lower, upper); for lnq, (ln q_min, ln q_max).
+        """
         if name == "mchirp":
             return (float(self.mchirp_range[0]), float(self.mchirp_range[1]))
         if name == "lnq":
@@ -232,9 +315,21 @@ class ConditionalPriorSampler:
         return tuple(float(x) for x in prior.range_dic[name])
 
     def coordinate_range(self, coordinate: str) -> tuple[float, float]:
-        """Bounds of a Zoomer coordinate: the prior range of its sampled parameter;
-        [0, max |range|] for a folded coordinate; [-w/2, w/2] for a periodic one (an
-        offset from its centre angle, w the period)."""
+        """
+        Bounds of a Zoomer coordinate.
+
+        Parameters
+        ----------
+        coordinate
+            A name of `zoom_params`.
+
+        Returns
+        -------
+        tuple of float
+            The prior range of its sampled parameter; [0, max |range|] for a folded
+            coordinate; [-period/2, period/2] for a periodic one (an offset from its
+            centre angle).
+        """
         lo, hi = self.param_range(sampled_name(coordinate))
         if is_folded(coordinate):
             return (0.0, float(max(abs(lo), abs(hi))))
@@ -243,7 +338,15 @@ class ConditionalPriorSampler:
         return (lo, hi)
 
     def coordinate_bounds(self) -> dict:
-        """Bounds of the Zoomer coordinates in the form `Zoomer.sample` takes."""
+        """
+        Bounds of all Zoomer coordinates.
+
+        Returns
+        -------
+        dict
+            ``{index: (lower, upper)}`` per `zoom_params` entry, as `Zoomer.sample`
+            takes them.
+        """
         return {i: self.coordinate_range(p) for i, p in enumerate(self.zoom_params)}
 
     def _angle_offset(self, coordinate: str) -> float:
@@ -255,8 +358,20 @@ class ConditionalPriorSampler:
         return self.angle_offsets[coordinate]
 
     def coordinates_from_samples(self, df: pd.DataFrame) -> np.ndarray:
-        """Zoomer coordinates of samples holding the sampled parameters, shape
-        (n_samples, n_coordinates)."""
+        """
+        Zoomer coordinates of samples.
+
+        Parameters
+        ----------
+        df
+            Samples with a column for the sampled parameter of each Zoomer coordinate.
+
+        Returns
+        -------
+        np.ndarray
+            Shape (n_samples, len(zoom_params)): |costheta_jn| for a folded coordinate,
+            the offset from the centre angle for a periodic one.
+        """
         columns = []
         for p in self.zoom_params:
             x = df[sampled_name(p)].to_numpy(float)
@@ -272,10 +387,25 @@ class ConditionalPriorSampler:
     def samples_from_coordinates(
         self, coordinates: np.ndarray, rng: Optional[np.random.Generator] = None
     ) -> tuple[Dict[str, np.ndarray], float]:
-        """Sampled-parameter values of Zoomer coordinates, and the log of the proposal
-        density factor this map adds (log 1/2 per folded coordinate).
+        """
+        Sampled-parameter values of Zoomer coordinates (inverse of
+        `coordinates_from_samples`).
 
-        A folded coordinate gets a sign + or - with probability 1/2 from `rng`.
+        Parameters
+        ----------
+        coordinates
+            Shape (n_samples, len(zoom_params)).
+        rng
+            Generator of the random signs of folded coordinates (+ or - with probability
+            1/2). None: a fresh, unseeded one.
+
+        Returns
+        -------
+        fixed : dict
+            Arrays keyed by sampled parameter, as `sample_given` takes them.
+        log_factor : float
+            Log of the factor this map adds to the proposal density: log 1/2 per folded
+            coordinate.
         """
         coordinates = np.atleast_2d(np.asarray(coordinates, dtype=float))
         fixed = {}
@@ -301,7 +431,9 @@ class ConditionalPriorSampler:
         rng = np.random.default_rng(self.seed)
         return rng.random((n_dims, n_samples))
 
-    def _draw(self, fixed: Dict[str, np.ndarray], method: str) -> list[tuple[dict, dict]]:
+    def _draw(
+        self, fixed: Dict[str, np.ndarray], method: str
+    ) -> list[tuple[dict, dict]]:
         """(standard, sampled) parameter dicts, one pair per row of `fixed`."""
         expected = {sampled_name(p) for p in self.zoom_params}
         if set(fixed) != expected:
@@ -369,7 +501,8 @@ class ConditionalPriorSampler:
             Default is "qmc".
         **fixed : float
             Fixed values of the other Zoomer coordinates, keyed by sampled parameter
-            (signed costheta_jn for abs_costheta_jn; the angle itself for a periodic one).
+            (signed costheta_jn for abs_costheta_jn; for a periodic coordinate, the
+            angle itself).
 
         Returns
         -------
@@ -377,7 +510,11 @@ class ConditionalPriorSampler:
             Standard parameters, one row per sample.
         """
         given = {"mchirp": mchirp, "lnq": lnq, "chieff": chieff, **fixed}
-        given = {k: np.full(n_samples, v, dtype=float) for k, v in given.items() if v is not None}
+        given = {
+            k: np.full(n_samples, v, dtype=float)
+            for k, v in given.items()
+            if v is not None
+        }
         return pd.DataFrame([standard for standard, _ in self._draw(given, method)])
 
     def sample_array(
@@ -423,7 +560,8 @@ class ConditionalPriorSampler:
     ) -> pd.DataFrame:
         """
         One sample per row of fixed values: the sampled parameters set by the Zoomer
-        coordinates are given, the others (`remaining_sampled_params`) are drawn uniformly.
+        coordinates are given, the others (`remaining_sampled_params`) are drawn
+        uniformly.
 
         Parameters
         ----------

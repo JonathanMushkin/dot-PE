@@ -1,7 +1,7 @@
 """One side of the backward-compatibility check (design.md "Backward compatibility").
 
-Runs with whichever `dot_pe` is first on PYTHONPATH (cf980d7 or the branch), so it uses only
-the API both have.
+Runs with whichever `dot_pe` is first on PYTHONPATH (cf980d7 or the branch), so it uses
+only the API both have.
 
     python bc_worker.py spec <case> <seed> <spec.json>     # with cf980d7: fit_zoomer
     python bc_worker.py draw <spec.json> <out.feather>     # the downstream rebuild call
@@ -17,7 +17,11 @@ from scipy import stats
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common import PRIOR_KWARGS, reference_draws  # noqa: E402
 
-CASES = {"precessing": (False, 1.0), "aligned_spin": (True, 1.0), "q_max_0.5": (False, 0.5)}
+CASES = {
+    "precessing": (False, 1.0),
+    "aligned_spin": (True, 1.0),
+    "q_max_0.5": (False, 0.5),
+}
 N = 5000
 
 
@@ -28,11 +32,22 @@ def make_spec(case, seed, path):
     ref = reference_draws()
     ref = ref[ref["lnq"] <= np.log(q_max) + 1e-12].iloc[:3000].reset_index(drop=True)
     prior_kwargs = {**PRIOR_KWARGS, "q_max": q_max}
-    zoomer, _, bounds = fit_zoomer(ref, np.ones(len(ref)), prior_kwargs, seed, None, aligned)
-    spec = {"case": case, "seed": seed, "aligned_spin": aligned, "prior_kwargs": prior_kwargs,
-            "zoomer": {"jitter": zoomer.jitter, "engine_seed": zoomer.engine_seed,
-                       "mean": zoomer.mean.tolist(), "cov": zoomer.cov.tolist(),
-                       "bounds": {str(k): list(map(float, v)) for k, v in bounds.items()}}}  # fmt: skip
+    zoomer, _, bounds = fit_zoomer(
+        ref, np.ones(len(ref)), prior_kwargs, seed, None, aligned
+    )
+    spec = {
+        "case": case,
+        "seed": seed,
+        "aligned_spin": aligned,
+        "prior_kwargs": prior_kwargs,
+        "zoomer": {
+            "jitter": zoomer.jitter,
+            "engine_seed": zoomer.engine_seed,
+            "mean": zoomer.mean.tolist(),
+            "cov": zoomer.cov.tolist(),
+            "bounds": {str(k): list(map(float, v)) for k, v in bounds.items()},
+        },
+    }
     Path(path).write_text(json.dumps(spec, indent=2))
 
 
@@ -46,13 +61,16 @@ def draw(spec_path, out_path):
     zspec = spec["zoomer"]
     zoomer = Zoomer(jitter=zspec["jitter"], engine_seed=zspec["engine_seed"])
     zoomer.mean, zoomer.cov = np.array(zspec["mean"]), np.array(zspec["cov"])
-    zoomer.distribution = stats.multivariate_normal(mean=zoomer.mean, cov=zoomer.cov,
-                                                    allow_singular=True)  # fmt: skip
+    zoomer.distribution = stats.multivariate_normal(
+        mean=zoomer.mean, cov=zoomer.cov, allow_singular=True
+    )
     bounds = {int(k): tuple(v) for k, v in zspec["bounds"].items()}
-    cond = ConditionalPriorSampler(**spec["prior_kwargs"], aligned_spin=spec["aligned_spin"],
-                                   seed=spec["seed"])  # fmt: skip
-    df = draw_from_zoomer(zoomer=zoomer, cond_sampler=cond, bounds=bounds, n_samples=N,
-                          seed=spec["seed"])  # fmt: skip
+    cond = ConditionalPriorSampler(
+        **spec["prior_kwargs"], aligned_spin=spec["aligned_spin"], seed=spec["seed"]
+    )
+    df = draw_from_zoomer(
+        zoomer=zoomer, cond_sampler=cond, bounds=bounds, n_samples=N, seed=spec["seed"]
+    )
     df.reset_index(drop=True).to_feather(out_path)
     import dot_pe
 

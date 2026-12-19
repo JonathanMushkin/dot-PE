@@ -1,5 +1,5 @@
-"""Backward compatibility of the downstream rebuild call (design.md): cf980d7 against the
-branch, three cases x seeds 1-3. Writes OUT/backward_compat.json."""
+"""Backward compatibility of the downstream rebuild call (design.md): cf980d7 against
+the branch, three cases x seeds 1-3. Writes OUT/backward_compat.json."""
 
 import json
 import os
@@ -21,8 +21,9 @@ PY = sys.executable
 
 def run(pythonpath, *args):
     env = {**os.environ, "PYTHONPATH": str(pythonpath)}
-    subprocess.run([PY, "-u", str(HERE / "bc_worker.py"), *args],
-                   env=env, check=True, cwd="/tmp")  # fmt: skip
+    subprocess.run(
+        [PY, "-u", str(HERE / "bc_worker.py"), *args], env=env, check=True, cwd="/tmp"
+    )
 
 
 def main():
@@ -30,8 +31,11 @@ def main():
     base_root = work / "base_code"
     if not (base_root / "dot_pe").exists():
         base_root.mkdir(parents=True, exist_ok=True)
-        archive = subprocess.run(["git", "-C", str(REPO), "archive", BASE, "dot_pe"],
-                                 check=True, capture_output=True).stdout  # fmt: skip
+        archive = subprocess.run(
+            ["git", "-C", str(REPO), "archive", BASE, "dot_pe"],
+            check=True,
+            capture_output=True,
+        ).stdout
         subprocess.run(["tar", "-x", "-C", str(base_root)], input=archive, check=True)
     rows = []
     for case in CASES:
@@ -45,14 +49,25 @@ def main():
             b = pd.read_feather(work / f"{tag}_branch.feather")
             same_columns = list(a.columns) == list(b.columns)
             params = [c for c in a.columns if c != "log_prior_weights"]
-            max_diff = float(np.max(np.abs(a[params].to_numpy(float) - b[params].to_numpy(float))))
+            max_diff = float(
+                np.max(np.abs(a[params].to_numpy(float) - b[params].to_numpy(float)))
+            )
             dlw = b["log_prior_weights"].to_numpy() - a["log_prior_weights"].to_numpy()
-            row = {"case": case, "seed": seed, "same_columns": same_columns,
-                   "n_rows": [len(a), len(b)], "max_abs_diff_params": max_diff,
-                   "dlogw_spread": float(dlw.max() - dlw.min()),
-                   "dlogw_value": float(np.median(dlw))}  # fmt: skip
-            row["pass"] = bool(same_columns and max_diff == 0.0 and row["dlogw_spread"] < 1e-10
-                               and abs(row["dlogw_value"]) < 1e-4)  # fmt: skip
+            row = {
+                "case": case,
+                "seed": seed,
+                "same_columns": same_columns,
+                "n_rows": [len(a), len(b)],
+                "max_abs_diff_params": max_diff,
+                "dlogw_spread": float(dlw.max() - dlw.min()),
+                "dlogw_value": float(np.median(dlw)),
+            }
+            row["pass"] = bool(
+                same_columns
+                and max_diff == 0.0
+                and row["dlogw_spread"] < 1e-10
+                and abs(row["dlogw_value"]) < 1e-4
+            )
             rows.append(row)
             print(row, flush=True)
     (OUT / "backward_compat.json").write_text(json.dumps(rows, indent=2))

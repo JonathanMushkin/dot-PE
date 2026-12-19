@@ -10,8 +10,15 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import (C3, CONFIGS, OUT, PRIOR_KWARGS, ln_likelihood, n_eff,  # noqa: E402
-                    reference_draws)  # fmt: skip
+from common import (
+    C3,
+    CONFIGS,
+    OUT,
+    PRIOR_KWARGS,
+    ln_likelihood,
+    n_eff,  # noqa: E402
+    reference_draws,
+)
 
 from dot_pe.zoom import draw_from_zoomer, fit_zoomer  # noqa: E402
 
@@ -25,19 +32,36 @@ def main(seeds=(1, 2, 3, 4, 5)):
     for s in seeds:
         t0 = time.time()
         stage0 = reference_draws(N0, seed=s)
-        z1, c1, b1 = fit_zoomer(stage0, np.exp(ln_likelihood(stage0, 3)), PRIOR_KWARGS,
-                                seed=s, params=C3)  # fmt: skip
+        z1, c1, b1 = fit_zoomer(
+            stage0,
+            np.exp(ln_likelihood(stage0, 3)),
+            PRIOR_KWARGS,
+            seed=s,
+            zoom_params=C3,
+        )
         bank1 = draw_from_zoomer(z1, c1, b1, N1, s)
         for post, n_factors in POSTERIORS.items():
-            log_w1 = ln_likelihood(bank1, n_factors) + bank1["log_prior_weights"].to_numpy()
+            log_w1 = (
+                ln_likelihood(bank1, n_factors) + bank1["log_prior_weights"].to_numpy()
+            )
             n_eff_1 = n_eff(log_w1)
             w1 = np.exp(log_w1 - log_w1.max())
             for label, params in CONFIGS.items():
-                row = {"seed": s, "posterior": post, "config": label, "n_eff_B1": n_eff_1}
+                row = {
+                    "seed": s,
+                    "posterior": post,
+                    "config": label,
+                    "n_eff_B1": n_eff_1,
+                }
                 try:
-                    z2, c2, b2 = fit_zoomer(bank1, w1, PRIOR_KWARGS, seed=100 + s, params=params)
+                    z2, c2, b2 = fit_zoomer(
+                        bank1, w1, PRIOR_KWARGS, seed=100 + s, zoom_params=params
+                    )
                     bank2 = draw_from_zoomer(z2, c2, b2, N2, 100 + s)
-                    log_w2 = ln_likelihood(bank2, n_factors) + bank2["log_prior_weights"].to_numpy()
+                    log_w2 = (
+                        ln_likelihood(bank2, n_factors)
+                        + bank2["log_prior_weights"].to_numpy()
+                    )
                     row["efficiency"] = n_eff(log_w2) / N2
                 except Exception:  # failure rule: recorded, no reseeding
                     row["efficiency"] = None
