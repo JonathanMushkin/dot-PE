@@ -9,6 +9,7 @@
 | 2026-12-19 | Design review 2: two must-fix (symbol w used twice; compatibility fit weights unstated) | fixed (period T; equal weights, seed s, `n_sig` None) |
 | 2026-12-19 | **Design approved** (protocol "Hands-off approval"): reviewed twice, findings resolved, committed and pushed | no result exists before this row |
 | 2026-12-19 | Style pass after user question (namespace, 88 columns, docstrings, shadowing); experiment job 139873 held (bstop) during the edits and released at b22d0da | zoom tests 32 passed locally; AST comparison: only the intended renames |
+| 2026-12-19 | Report [2026-12-19_feature.md](2026-12-19_feature.md): design reviewer (3 rounds) and numbers-and-terms reviewer (4 rounds) | no flags at 665022a; report final |
 
 ## Jobs
 
